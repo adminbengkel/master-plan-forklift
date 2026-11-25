@@ -858,6 +858,19 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
     </section>
   </div>
 
+  <section class="dash-panel pmgap-panel" id="pmGapPanel" data-view="dashboard" aria-label="Selisih jadwal PM dan WO aktual">
+    <div class="dp-head"><i class="fa-solid fa-scale-balanced dp-ico"></i><h3>Selisih Jadwal PM vs WO Aktual</h3></div>
+    <div class="pmgap-tabs" role="tablist">
+      <button type="button" class="pmgap-tab on" data-pmgap-tab="gap" role="tab" aria-selected="true">Selisih jadwal</button>
+      <button type="button" class="pmgap-tab" data-pmgap-tab="svc" role="tab" aria-selected="false">Servis terdeteksi dari WO</button>
+      <select id="pmGapFilter" class="pmgap-select" aria-label="Filter status"><option value="act">Perlu perhatian</option><option value="all">Semua status</option></select>
+    </div>
+    <div class="pmgap-note" id="pmGapNote" role="status"></div>
+    <div class="pmgap-chips" id="pmGapChips"></div>
+    <div class="pmgap-wrap"><table class="pmgap-table" id="pmGapTable"></table></div>
+    <div class="pmgap-more" id="pmGapMore"></div>
+  </section>
+
   <div class="ud-head sch-head" data-view="schedule">
     <span class="ud-head-icon"><i class="fa-solid fa-calendar-days"></i></span>
     <div class="ud-head-text"><h2>Jadwal PM</h2><p>Cari jadwal, lihat pekerjaan, dan kelola detail unit.</p></div>
@@ -2068,7 +2081,7 @@ function setActiveView(view){
  }
  if(view==='units')renderUnitDirectory();
  if(view==='batteries'&&window.mbkRenderBatteries)window.mbkRenderBatteries();
- if(view==='dashboard'){renderDashboardNotifications();renderUnitDonut(true);}
+ if(view==='dashboard'){if(window.mbkEnsureWoCloudSync)window.mbkEnsureWoCloudSync();renderDashboardNotifications();renderUnitDonut(true);}
 }
 document.querySelectorAll('#mainNavigation [data-view-target]').forEach(b=>b.addEventListener('click',()=>setActiveView(b.dataset.viewTarget)));
 // Navigation groups: hover opens one group at a time on desktop;
@@ -2168,6 +2181,7 @@ function agoText(ms){
 function renderDashboardNotifications(){
  const upcoming=typeof getUpcomingRows==='function'?getUpcomingRows():[];
  const urgent=upcoming.filter(x=>x.priority!=='normal').length;
+ let pmGap=null;try{pmGap=renderPmGap(upcoming)}catch(e){console.warn('Panel selisih jadwal PM:',e)}
  const pend=rescheduleRows.filter(x=>x.status==='pending');
  if($('dashboardUrgentCount'))$('dashboardUrgentCount').textContent=urgent.toLocaleString('id-ID');
  if($('dashboardPendingCount'))$('dashboardPendingCount').textContent=pend.length.toLocaleString('id-ID');
@@ -2175,6 +2189,8 @@ function renderDashboardNotifications(){
  const list=$('dashNotifList');if(!list)return;
  const items=[];
  if(urgent)items.push({k:'warn',t:urgent.toLocaleString('id-ID')+' jadwal PM lewat atau jatuh tempo ≤ 7 hari',ts:0,pin:1});
+ if(pmGap&&pmGap.counts.missing)items.push({k:'warn',t:pmGap.counts.missing.toLocaleString('id-ID')+' jadwal PM lewat tanpa WO servis terdeteksi ('+pmGap.missingUnits.toLocaleString('id-ID')+' unit)',ts:0,pin:1});
+ if(pmGap&&pmGap.counts.late)items.push({k:'info',t:pmGap.counts.late.toLocaleString('id-ID')+' servis tercatat terlambat dari jadwal PM',ts:0,pin:1});
  if(pend.length)items.push({k:'info',t:pend.length.toLocaleString('id-ID')+' pengajuan perubahan PM menunggu persetujuan',ts:Math.max(...pend.map(x=>toMs(x.createdAt)))});
  const appr=rescheduleRows.filter(x=>x.status==='approved').sort((a,b)=>(toMs(b.decidedAt)||toMs(b.createdAt))-(toMs(a.decidedAt)||toMs(a.createdAt)))[0];
  if(appr)items.push({k:'ok',t:'Pengajuan PM '+(appr.unitCode||'')+' telah disetujui',ts:toMs(appr.decidedAt)||toMs(appr.createdAt)});
@@ -2188,6 +2204,127 @@ function renderDashboardNotifications(){
  if(!shown.length)shown.push({k:'ok',t:'Tidak ada notifikasi baru',ts:0});
  list.innerHTML=shown.map(i=>'<li class="dn-item"><span class="dn-ico dn-'+i.k+'"><i class="fa-solid fa-'+icon[i.k]+'"></i></span><span class="dn-text">'+escNotif(i.t)+'</span><span class="dn-time">'+(i.ts?agoText(i.ts):'')+'</span></li>').join('');
 }
+// ===== Selisih Jadwal PM vs WO Aktual (Dashboard) =====
+// Pengaturan pencocokan (hari). WO dianggap melayani satu jadwal bila tanggal selesainya berada dalam rentang
+// [jadwal - early, jadwal + late]. Selisih <= tol hari dianggap sesuai. Jadwal lewat > grace hari tanpa WO = "belum ada WO servis".
+const PM_MATCH={early:10,late:30,tol:1,grace:2,soon:7};
+// WO Aktual tidak punya kolom kategori, jadi servis dikenali dari teks deskripsi, diagnosa, task, dan material.
+// Ganti oli dianggap servis walau kata "servis" tidak tertulis. Satu WO boleh memuat servis sekaligus perbaikan.
+const PM_DETECT={
+ strong:/\b(servis|service|servicing|preventive|perawatan\s+rutin|berkala|periodik|tune[\s-]?up|pm[\s-]?\d{2,4}|pm)\b/i,
+ oilChange:/\b(ganti|penggantian|pergantian|replace|replacement|change|kuras|flushing)\b[^.;,\n]{0,25}\b(oli|oil|pelumas|lubricant)\b/i,
+ // Komponen yang namanya memuat kata oli tetapi bukan pergantian oli (mis. "ganti oil seal").
+ notOilText:/\b(seal|cooler|pump|pompa|cap|tutup|dipstick|sensor|switch|pressure|hose|selang|line|pipa|tank|tangki|level|gauge|lampu|lamp)\b/i,
+ notOilAfter:/^\s*(seal|cooler|pump|pompa|cap|tutup|dipstick|sensor|switch|selang|hose|pipa|tangki|tank|lampu|lamp)\b/i,
+ oilItem:/\b(oli|oil|pelumas|lubricant)\b/i,
+ notOilItem:/\b(seal|filter|cooler|pump|pompa|cap|tutup|dipstick|sensor|switch|pressure|hose|selang|line|pipa|tank|tangki|level|gauge|lampu|lamp)\b/i,
+ filterItem:/\b(filter|saringan|strainer)\b/i
+};
+const PM_STATUS={missing:{t:'Belum ada WO servis',o:0},late:{t:'Terlambat',o:1},pending:{t:'Menunggu data WO',o:2},soon:{t:'Mendekati jadwal',o:3},early:{t:'Lebih awal',o:4},ok:{t:'Sesuai jadwal',o:5}};
+let pmGapTab='gap',pmGapAll=false,pmSvcCache={ver:-1,data:null};
+function pmSnippet(s,n){s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n)+'…':s}
+function pmDetectService(record){
+ const f=record.fields||{};
+ const texts=[['deskripsi',f.description],['diagnosa',f.diagnosa],...(Array.isArray(record.tasks)?record.tasks.map(t=>['task',[t&&t.taskDesc,t&&t.taskCode].filter(Boolean).join(' ')]):[])].filter(x=>x[1]);
+ const why=[];let conf='';
+ for(const [src,t] of texts){const m=String(t).match(PM_DETECT.strong);if(m){why.push('kata "'+m[0]+'" di '+src);conf='kuat';break}}
+ for(const [src,t] of texts){
+  const s=String(t),m=s.match(PM_DETECT.oilChange);
+  if(m&&!PM_DETECT.notOilText.test(m[0])&&!PM_DETECT.notOilAfter.test(s.slice(m.index+m[0].length,m.index+m[0].length+14))){why.push('ganti oli: "'+pmSnippet(m[0],40)+'" di '+src);conf='kuat';break}
+ }
+ const items=(Array.isArray(record.materials)?record.materials:[]).map(x=>String(x&&x.item||'')).filter(Boolean);
+ const oilItem=items.find(i=>PM_DETECT.oilItem.test(i)&&!PM_DETECT.notOilItem.test(i));
+ const filterItem=items.find(i=>PM_DETECT.filterItem.test(i));
+ if(oilItem){why.push('material: '+pmSnippet(oilItem,40));if(!conf)conf='mungkin';if(filterItem){why.push('material: '+pmSnippet(filterItem,40));conf='kuat'}}
+ return conf?{conf,why:why.slice(0,3)}:null;
+}
+function pmServices(){
+ const store=getRateWoSourceStore(),ver=window.mbkWoStoreVersion||0;
+ if(pmSvcCache.ver===ver&&pmSvcCache.data)return pmSvcCache.data;
+ const byUnit=new Map(),all=[];let minMs=Infinity,maxMs=-Infinity,total=0;
+ Object.values(store.records||{}).forEach(item=>{
+  const r=item&&item.current||item;if(!r)return;
+  const ds=reportImportedWoDate(r);if(!ds)return;   // WO tanpa tanggal selesai belum dianggap selesai
+  const ms=Date.parse(ds+'T00:00:00Z');if(!Number.isFinite(ms))return;
+  total++;if(ms<minMs)minMs=ms;if(ms>maxMs)maxMs=ms;
+  const det=pmDetectService(r);if(!det)return;
+  const unit=rateUnitForRecord(r);if(!unit)return;
+  const e={unit,code:unit.c,ms,woId:String(r.woId||''),conf:det.conf,why:det.why,withRepair:rateWoIsRepair(r)};
+  all.push(e);let a=byUnit.get(unit.c);if(!a){a=[];byUnit.set(unit.c,a)}a.push(e);
+ });
+ byUnit.forEach(a=>a.sort((x,y)=>x.ms-y.ms));
+ pmSvcCache={ver,data:{byUnit,all,minMs,maxMs,total}};return pmSvcCache.data;
+}
+function pmGapCompute(upcoming,svc){
+ const DAY=864e5,n=new Date(),today=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate());
+ const plans=new Map();
+ upcoming.forEach(x=>{const c=x.r.c;let a=plans.get(c);if(!a){a=[];plans.set(c,a)}a.push(x)});
+ const rows=[],counts={missing:0,late:0,pending:0,soon:0,early:0,ok:0},missingUnits=new Set();let unassessed=0;
+ plans.forEach((list,code)=>{
+  list.sort((a,b)=>a.rv-b.rv);
+  const have=svc.byUnit.get(code)||[],used=new Set();
+  list.forEach(x=>{
+   const rv=Date.UTC(x.rv.getUTCFullYear(),x.rv.getUTCMonth(),x.rv.getUTCDate());
+   if(rv>today+PM_MATCH.soon*DAY)return;
+   let best=null;
+   have.forEach((s,i)=>{if(used.has(i))return;const d=Math.round((s.ms-rv)/DAY);if(d<-PM_MATCH.early||d>PM_MATCH.late)return;if(!best||Math.abs(d)<Math.abs(best.d)||(Math.abs(d)===Math.abs(best.d)&&d<best.d))best={i,s,d}});
+   let status,delta=null,s=null;
+   if(best){used.add(best.i);s=best.s;delta=best.d;status=Math.abs(delta)<=PM_MATCH.tol?'ok':delta>0?'late':'early'}
+   else if(rv<svc.minMs){unassessed++;return}                 // jadwal sebelum data WO pertama: tidak dapat dinilai
+   else if(rv>today)status='soon';
+   else if(rv+PM_MATCH.grace*DAY<=Math.min(today,svc.maxMs))status='missing';
+   else status='pending';                                      // data WO belum sampai tanggal tersebut
+   counts[status]++;if(status==='missing')missingUnits.add(code);
+   rows.push({unit:x.r,rv,svc:s,delta,status,days:Math.round((today-rv)/DAY)});
+  });
+ });
+ rows.sort((a,b)=>PM_STATUS[a.status].o-PM_STATUS[b.status].o||(a.status==='late'?b.delta-a.delta:a.status==='missing'?b.days-a.days:a.rv-b.rv));
+ return {rows,counts,missingUnits:missingUnits.size,unassessed};
+}
+function renderPmGap(upcoming){
+ const panel=$('pmGapPanel');if(!panel)return null;
+ const note=$('pmGapNote'),chips=$('pmGapChips'),table=$('pmGapTable'),more=$('pmGapMore'),filter=$('pmGapFilter');
+ panel.querySelectorAll('[data-pmgap-tab]').forEach(b=>{const on=b.dataset.pmgapTab===pmGapTab;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on))});
+ filter.hidden=pmGapTab!=='gap';
+ const clear=msg=>{note.textContent=msg;chips.innerHTML='';table.innerHTML='';more.innerHTML=''};
+ if(!window.mbkWoStoreReady){if(window.mbkEnsureWoCloudSync)window.mbkEnsureWoCloudSync();clear('Memuat data WO aktual dari Firebase…');return null}
+ const svc=pmServices();
+ if(!svc.total){clear('Belum ada data WO aktual yang diimpor, sehingga jadwal PM belum dapat dicocokkan.');return null}
+ const nf=v=>Number(v).toLocaleString('id-ID'),dt=ms=>new Date(ms).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
+ const gap=pmGapCompute(upcoming,svc);
+ note.textContent='Data WO aktual: '+dt(svc.minMs)+' – '+dt(svc.maxMs)+' ('+nf(svc.total)+' WO selesai, '+nf(svc.all.length)+' terdeteksi servis). Servis dikenali dari kata servis/PM, penggantian oli, serta material oli dan filter pada deskripsi, task, dan material WO.'+(gap.unassessed?' '+nf(gap.unassessed)+' jadwal sebelum WO pertama tidak dinilai.':'');
+ const LIMIT=10,E=escNotif,pill=(k,t)=>'<span class="pmgap-pill pg-'+k+'">'+E(t)+'</span>';
+ const unitCell=u=>'<b>'+E(u.c)+'</b><small>'+E(unitKindOf(u)+(u.d?' · '+u.d:''))+'</small>';
+ const whyCell=s=>(s.conf==='kuat'?pill('ok','Kuat'):pill('soon','Mungkin'))+(s.withRepair?' '+pill('early','bersama perbaikan'):'')+'<small>'+E(s.why.join(' · '))+'</small>';
+ let rows,head,body;
+ if(pmGapTab==='gap'){
+  const c=gap.counts;
+  chips.innerHTML=['missing','late','pending','soon','early','ok'].map(k=>'<span class="pmgap-chip pg-'+k+'"><b>'+nf(c[k])+'</b> '+E(PM_STATUS[k].t)+'</span>').join('');
+  rows=gap.rows;if(filter.value==='act')rows=rows.filter(r=>['missing','late','pending','soon'].includes(r.status));
+  head=['Unit','Jadwal PM','WO servis terdeteksi','Selisih','Status','Dasar deteksi'];
+  body=(pmGapAll?rows:rows.slice(0,LIMIT)).map(r=>{
+   const selisih=r.svc?(r.delta>0?'+':r.delta<0?'−':'')+Math.abs(r.delta)+' hari':r.status==='soon'?(r.days===0?'hari ini':'dalam '+Math.abs(r.days)+' hari'):'lewat '+r.days+' hari';
+   const dasar=r.svc?whyCell(r.svc):'<small>Tidak ada WO servis untuk unit ini di sekitar jadwal (−'+PM_MATCH.early+' s/d +'+PM_MATCH.late+' hari).</small>';
+   return '<tr><td class="c-unit" data-l="Unit">'+unitCell(r.unit)+'</td><td class="c-date" data-l="Jadwal PM">'+dt(r.rv)+'</td><td class="c-wo" data-l="WO servis">'+(r.svc?dt(r.svc.ms)+' · WO '+E(r.svc.woId):'—')+'</td><td class="c-diff" data-l="Selisih">'+selisih+'</td><td class="c-stat" data-l="Status">'+pill(r.status,PM_STATUS[r.status].t)+'</td><td class="c-why" data-l="Dasar deteksi">'+dasar+'</td></tr>';
+  });
+ }else{
+  const latest=[];svc.byUnit.forEach(a=>latest.push(a[a.length-1]));latest.sort((a,b)=>b.ms-a.ms);rows=latest;
+  const kuat=latest.filter(x=>x.conf==='kuat').length;
+  chips.innerHTML='<span class="pmgap-chip pg-ok"><b>'+nf(latest.length)+'</b> dari '+nf(DATA.length)+' unit punya servis terdeteksi</span><span class="pmgap-chip pg-ok"><b>'+nf(kuat)+'</b> keyakinan kuat</span><span class="pmgap-chip pg-soon"><b>'+nf(latest.length-kuat)+'</b> mungkin</span>';
+  head=['Unit','Servis terakhir terdeteksi','No. WO','Dasar deteksi'];
+  body=(pmGapAll?rows:rows.slice(0,LIMIT)).map(s=>'<tr><td class="c-unit" data-l="Unit">'+unitCell(s.unit)+'</td><td class="c-date" data-l="Servis terakhir">'+dt(s.ms)+'</td><td class="c-diff" data-l="No. WO">'+E(s.woId)+'</td><td class="c-why" data-l="Dasar deteksi">'+whyCell(s)+'</td></tr>');
+ }
+ if(!rows.length){table.innerHTML='';more.innerHTML='<div class="pmgap-empty">'+(pmGapTab==='gap'?'Tidak ada jadwal PM yang perlu perhatian saat ini.':'Belum ada servis yang terdeteksi dari WO aktual.')+'</div>';return gap}
+ table.innerHTML='<thead><tr>'+head.map(h=>'<th>'+E(h)+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody>';
+ more.innerHTML=rows.length>LIMIT?'<button type="button" class="pmgap-morebtn" data-pmgap-more="1">'+(pmGapAll?'Ringkas daftar':'Tampilkan semua ('+nf(rows.length)+')')+'</button>':'';
+ return gap;
+}
+document.addEventListener('click',e=>{
+ const tab=e.target.closest('[data-pmgap-tab]');if(tab){pmGapTab=tab.dataset.pmgapTab;pmGapAll=false;renderDashboardNotifications();return}
+ if(e.target.closest('[data-pmgap-more]')){pmGapAll=!pmGapAll;renderDashboardNotifications()}
+});
+if($('pmGapFilter'))$('pmGapFilter').addEventListener('change',()=>{pmGapAll=false;renderDashboardNotifications()});
+window.mbkRefreshDashboardPm=()=>{if(activeView==='dashboard')renderDashboardNotifications()};
 const UD_PAGE_SIZE=8;let unitDirPages={};
 function unitKindOf(r){return r.t==='T'?'Traktor':r.t==='B'?'Forklift Baterai':r.t==='W'?'Wheel Loader':'Forklift Diesel'}
 function renderUnitDirectory(){
@@ -2614,6 +2751,7 @@ function setCloudRecords(cloudRows,meta){
  MEM={records:next,audit:MEM.audit};bumpStore();
  renderSaved();updateLegacyNotice();
  if(typeof activeView!=='undefined'&&activeView==='rateAnalysis'&&window.mbkRefreshRateAnalysis)window.mbkRefreshRateAnalysis();
+ if(window.mbkRefreshDashboardPm)window.mbkRefreshDashboardPm();
 }
 window.mbkSetWoCloudRecords=setCloudRecords;
 window.mbkRenderWoSaved=renderSaved;
@@ -3582,6 +3720,50 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
 }
 #appShell.sidebar-collapsed .nav-group-items{margin-left:0;padding-left:0;border-left:0}
 #appShell.sidebar-collapsed .nav-group-items button::before{display:none}
+</style>
+<style id="pmgap-styles">
+/* Panel Dashboard: Selisih Jadwal PM vs WO Aktual */
+.pmgap-panel{margin-top:16px}
+.pmgap-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0 10px}
+.pmgap-tab{border:1px solid #dbe3f0;background:#fff;color:#334155;border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.pmgap-tab.on{background:#1d4fd8;border-color:#1d4fd8;color:#fff}
+.pmgap-select{margin-left:auto;border:1px solid #dbe3f0;border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;background:#fff;color:#0f172a}
+.pmgap-select[hidden]{display:none}
+.pmgap-note{font-size:12px;color:#64748b;margin:0 0 10px;line-height:1.5}
+.pmgap-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.pmgap-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;border:1px solid transparent}
+.pmgap-chip b{font-size:14px}
+.pmgap-wrap{overflow-x:auto}
+.pmgap-table{width:100%;border-collapse:collapse;font-size:13px}
+.pmgap-table th,.pmgap-table td{text-align:left!important}
+.pmgap-table td,.pmgap-table td small{white-space:normal;overflow-wrap:anywhere}
+.pmgap-table th{background:#f1f5f9;color:#475569;font-size:11px;letter-spacing:.04em;text-transform:uppercase;padding:10px 12px;white-space:nowrap}
+.pmgap-table td{padding:10px 12px;border-bottom:1px solid #e8edf6;vertical-align:top;color:#1f2937}
+.pmgap-table td small{display:block;color:#64748b;font-size:11px;margin-top:2px;line-height:1.4}
+.pmgap-pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;white-space:nowrap;border:1px solid transparent}
+.pg-missing{background:#fee2e2;color:#b91c1c;border-color:#fecaca}
+.pg-late{background:#ffedd5;color:#c2410c;border-color:#fed7aa}
+.pg-pending{background:#f1f5f9;color:#475569;border-color:#e2e8f0}
+.pg-soon{background:#dbeafe;color:#1d4ed8;border-color:#bfdbfe}
+.pg-early{background:#ede9fe;color:#6d28d9;border-color:#ddd6fe}
+.pg-ok{background:#dcfce7;color:#15803d;border-color:#bbf7d0}
+.pmgap-empty{padding:14px;border:1px dashed #dbe3f0;border-radius:12px;color:#64748b;font-size:13px;text-align:center}
+.pmgap-morebtn{margin-top:10px;border:1px solid #dbe3f0;background:#fff;color:#1d4fd8;border-radius:10px;padding:8px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+@media(max-width:700px){
+ .pmgap-select{margin-left:0;width:100%}
+ .pmgap-table thead{display:none}
+ .pmgap-table,.pmgap-table tbody{display:block;width:100%}
+ .pmgap-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"u s" "d df" "w w" "y y";gap:6px 10px;padding:12px;margin:0 0 10px;border:1px solid #e3e9f4;border-radius:14px;background:#fff}
+ .pmgap-table td{display:block;padding:0;border:0;min-width:0;font-size:13px}
+ .pmgap-table td::before{content:attr(data-l) ": ";font-size:11px;font-weight:700;color:#64748b}
+ .pmgap-table td.c-unit::before,.pmgap-table td.c-stat::before{content:none}
+ .pmgap-table td.c-unit{grid-area:u}
+ .pmgap-table td.c-stat{grid-area:s;text-align:right!important}
+ .pmgap-table td.c-date{grid-area:d}
+ .pmgap-table td.c-diff{grid-area:df;text-align:right!important}
+ .pmgap-table td.c-wo{grid-area:w}
+ .pmgap-table td.c-why{grid-area:y}
+}
 </style>
 <style id="mobile-overrides">
 /* ===== Tampilan HP / tablet kecil =====
