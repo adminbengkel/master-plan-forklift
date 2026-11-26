@@ -2218,12 +2218,22 @@ const PM_DETECT={
  notOilAfter:/^\s*(seal|cooler|pump|pompa|cap|tutup|dipstick|sensor|switch|selang|hose|pipa|tangki|tank|lampu|lamp)\b/i,
  oilItem:/\b(oli|oil|pelumas|lubricant)\b/i,
  notOilItem:/\b(seal|filter|cooler|pump|pompa|cap|tutup|dipstick|sensor|switch|pressure|hose|selang|line|pipa|tank|tangki|level|gauge|lampu|lamp)\b/i,
- filterItem:/\b(filter|saringan|strainer)\b/i
+ filterItem:/\b(filter|saringan|strainer)\b/i,
+ // Forklift baterai tidak ganti oli dan jarang menulis kata "servis". Servis rutinnya dikenali dari gabungan pekerjaan rutin:
+ // bila minimal `batMin` jenis pekerjaan berbeda muncul dalam satu WO, WO dianggap servis. Unit non-baterai butuh `otherMin`.
+ routine:[
+  ['bersih komponen/kontaktor',/\b(clean(?:ing)?(?:\s*up)?|pembersihan|membersihkan|bersihkan)\b[^.;\n]{0,40}\b(component|komponen|contactor|kontaktor|panel|motor|forklift|unit)\b|\b(contactor|kontaktor)\b/i],
+  ['vet/grease',/\b(vet|grease|greasing|gemuk|pelumasan|lubrikasi)\b/i],
+  ['cek lampu',/\b(cek|check|checking|pengecekan|periksa|pemeriksaan|inspeksi|inspection)\b[^.;\n]{0,30}\b(lampu|lamp|lights?)\b/i],
+  ['cek sensor/EPS',/\b(cek|check|checking|pengecekan|periksa|pemeriksaan|inspeksi|inspection)\b[^.;\n]{0,30}\b(sensor|eps)\b/i],
+  ['cek baterai',/\b(cek|check|checking|pengecekan|periksa|pemeriksaan|top\s*up|isi)\b[^.;\n]{0,30}\b(air\s*(aki|accu|baterai|battery)|elektrolit|electrolyte|terminal|specific\s*gravity|berat\s*jenis)\b/i]
+ ],
+ batMin:2,otherMin:3
 };
 const PM_STATUS={missing:{t:'Belum ada WO servis',o:0},late:{t:'Terlambat',o:1},pending:{t:'Menunggu data WO',o:2},soon:{t:'Mendekati jadwal',o:3},early:{t:'Lebih awal',o:4},ok:{t:'Sesuai jadwal',o:5}};
 let pmGapTab='gap',pmGapAll=false,pmSvcCache={ver:-1,data:null};
 function pmSnippet(s,n){s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n)+'…':s}
-function pmDetectService(record){
+function pmDetectService(record,unit){
  const f=record.fields||{};
  const texts=[['deskripsi',f.description],['diagnosa',f.diagnosa],...(Array.isArray(record.tasks)?record.tasks.map(t=>['task',[t&&t.taskDesc,t&&t.taskCode].filter(Boolean).join(' ')]):[])].filter(x=>x[1]);
  const why=[];let conf='';
@@ -2231,6 +2241,11 @@ function pmDetectService(record){
  for(const [src,t] of texts){
   const s=String(t),m=s.match(PM_DETECT.oilChange);
   if(m&&!PM_DETECT.notOilText.test(m[0])&&!PM_DETECT.notOilAfter.test(s.slice(m.index+m[0].length,m.index+m[0].length+14))){why.push('ganti oli: "'+pmSnippet(m[0],40)+'" di '+src);conf='kuat';break}
+ }
+ if(!conf){
+  const hit=PM_DETECT.routine.filter(([,re])=>texts.some(([,t])=>re.test(String(t)))).map(x=>x[0]);
+  const need=unit&&unit.t==='B'?PM_DETECT.batMin:PM_DETECT.otherMin;
+  if(hit.length>=need){why.push('pekerjaan rutin: '+hit.join(', '));conf=hit.length>=3?'kuat':'mungkin'}
  }
  const items=(Array.isArray(record.materials)?record.materials:[]).map(x=>String(x&&x.item||'')).filter(Boolean);
  const oilItem=items.find(i=>PM_DETECT.oilItem.test(i)&&!PM_DETECT.notOilItem.test(i));
@@ -2247,8 +2262,8 @@ function pmServices(){
   const ds=reportImportedWoDate(r);if(!ds)return;   // WO tanpa tanggal selesai belum dianggap selesai
   const ms=Date.parse(ds+'T00:00:00Z');if(!Number.isFinite(ms))return;
   total++;if(ms<minMs)minMs=ms;if(ms>maxMs)maxMs=ms;
-  const det=pmDetectService(r);if(!det)return;
   const unit=rateUnitForRecord(r);if(!unit)return;
+  const det=pmDetectService(r,unit);if(!det)return;
   const e={unit,code:unit.c,ms,woId:String(r.woId||''),conf:det.conf,why:det.why,withRepair:rateWoIsRepair(r)};
   all.push(e);let a=byUnit.get(unit.c);if(!a){a=[];byUnit.set(unit.c,a)}a.push(e);
  });
