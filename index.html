@@ -4171,6 +4171,7 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
 .vc-hint{font-size:12px;color:#64748b;margin:10px 0 8px}
 .vc-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .vc-chips button{border:1px solid #cfe3d3;background:#f0f8f2;color:#166534;border-radius:999px;padding:8px 12px;font-size:12.5px;font-weight:600;cursor:pointer}
+.vc-sugg{margin:-2px 0 10px}
 .vc-toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;z-index:1300;opacity:0;pointer-events:none;transition:opacity .2s;max-width:88vw;text-align:center}
 .vc-toast.show{opacity:1}
 </style>
@@ -4181,9 +4182,11 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  function $(i){return document.getElementById(i)}
  /*PARSE_START*/
  var DIG={nol:'0',kosong:'0',satu:'1',dua:'2',tiga:'3',empat:'4',lima:'5',enam:'6',tujuh:'7',delapan:'8',sembilan:'9'},
-     LET={ei:'a',bi:'b',be:'b',si:'c',ce:'c',di:'d',de:'d',ti:'t',te:'t',ef:'f',dabelyu:'w',wi:'w'};
+     LET={ei:'a',eh:'a',ey:'a',ay:'a',bi:'b',be:'b',bee:'b',si:'c',ce:'c',di:'d',de:'d',ti:'t',te:'t',ef:'f',dabelyu:'w',wi:'w'},
+     MON={januari:1,jan:1,februari:2,feb:2,maret:3,april:4,mei:5,juni:6,juli:7,agustus:8,agu:8,agt:8,september:9,sep:9,sept:9,oktober:10,okt:10,november:11,nov:11,desember:12,des:12};
  function norm(s){
-  var t=String(s||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean),o=[],run='',pu=false;
+  s=String(s||'').toLowerCase().replace(/\b(?:pe|pi|p)\s?(?:em|m)\b|\bpeem\b/g,' pm ');
+  var t=s.replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean),o=[],run='',pu=false;
   function flush(){if(run)o.push(run);run='';pu=false}
   t.forEach(function(w){
    if(/^\d+$/.test(w)){run+=w;pu=false}
@@ -4192,9 +4195,19 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
    else if(w==='sebelas'){run+='11';pu=false}
    else if(w==='puluh'&&run){run+='0';pu=true}
    else if(w==='belas'&&run){run=run.slice(0,-1)+'1'+run.slice(-1);pu=false}
+   else if(w==='ribu'&&run==='2'){run='20'}
    else{flush();o.push(w)}
   });flush();
   return o.join(' ');
+ }
+ function lev(a,b){var m=a.length,n=b.length,d=[],i,j;for(i=0;i<=m;i++){d[i]=[i]}for(j=1;j<=n;j++)d[0][j]=j;
+  for(i=1;i<=m;i++)for(j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
+ function has(s,list){
+  var t=s.split(' '),pad=' '+s+' ',i,j,w,x;
+  for(i=0;i<list.length;i++){w=list[i];
+   if(w.indexOf(' ')>0){if(pad.indexOf(' '+w+' ')>=0)return true;continue}
+   for(j=0;j<t.length;j++){x=t[j];if(x===w||(w.length>=6&&x.length>=5&&Math.abs(x.length-w.length)<=1&&lev(x,w)<=1))return true}
+  }return false;
  }
  function lookup(l,d){
   if(typeof by==='undefined')return null;
@@ -4203,28 +4216,66 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
   return null;
  }
  function unitIn(text){
-  var s=norm(text).replace(/\b(ei|bi|be|si|ce|di|de|ti|te|ef|dabelyu|wi)\s+(?=\d)/g,function(m,l){return LET[l]+' '});
-  var re=/\b([a-z]{1,2})\s?(\d{1,3})\b/g,m,raw=null;
+  var s=norm(text).replace(/\b(ei|eh|ey|ay|bi|be|bee|si|ce|di|de|ti|te|ef|dabelyu|wi)\s+(?=\d)/g,function(m,l){return LET[l]+' '});
+  var re=/\b([a-z]{1,2})\s?(\d{1,3})\b/g,m,raw=null,dg=null;
   while((m=re.exec(s))){
    var c=lookup(m[1],m[2]);if(c)return{code:c};
-   if(!raw&&m[1]!=='pm')raw=(m[1]+m[2]).toUpperCase();
+   if(!raw&&m[1]!=='pm'){raw=(m[1]+m[2]).toUpperCase();dg=m[2]}
   }
-  return{raw:raw};
+  return{raw:raw,digits:dg};
  }
- var NAV=[[/breakdown|kerusakan/,'breakdown','Data Breakdown'],[/beranda|dashboard|halaman utama|home/,'dashboard','Beranda'],
-  [/daftar unit|data unit/,'units','Daftar Unit'],[/baterai|aki/,'batteries','Data Baterai'],[/persetujuan/,'reschedule','Persetujuan'],
-  [/riwayat/,'history','Riwayat'],[/analisis wo|analisa wo/,'woAnalysis','Analisis WO'],[/laju/,'rateAnalysis','Analisis Laju Unit'],
-  [/jadwal|\bpm\b|servis|service/,'schedule','Jadwal PM']];
+ var SCHED=['jadwal','penjadwalan','agenda','servis','service','servise','serpis','survis','sevis','perawatan','pemeliharaan','maintenance','maintenans','preventive','berkala','pm','kalender'],
+  UP=['terdekat','dekat','berikutnya','selanjutnya','mendatang','segera','duluan','terlambat','telat','overdue','kritis','critical','mendesak','urgent','prioritas','akan servis','akan datang','minggu ini','bulan ini','paling awal'],
+  QW=['unit apa','unit mana','apa saja','mana saja','apa aja','mana aja','siapa','yang mana','kapan','berapa'];
+ var NAV=[
+  [['breakdown','kerusakan','rusak','mogok','break down','brek daun','brik down'],'breakdown','Data Breakdown'],
+  [['beranda','dashboard','home','halaman utama','menu utama','halaman awal','halaman depan'],'dashboard','Beranda'],
+  [['daftar unit','data unit','semua unit','list unit','master unit','data forklift','daftar forklift'],'units','Daftar Unit'],
+  [['data baterai','daftar baterai','kondisi baterai','stok baterai','baterai','battery','aki','accu'],'batteries','Data Baterai'],
+  [['persetujuan','approval','pengajuan','perubahan jadwal','ubah jadwal','ganti jadwal','geser jadwal','reschedule'],'reschedule','Persetujuan'],
+  [['riwayat','history','aktivitas'],'history','Riwayat'],
+  [['impor wo','import wo','unggah wo','upload wo','impor work order'],'woImport','Impor WO'],
+  [['analisis wo','analisa wo','work order','analisis work order'],'woAnalysis','Analisis WO'],
+  [['analisis laju','analisa laju','laju kerja','laju unit','laju'],'rateAnalysis','Analisis Laju Unit'],
+  [['pengguna','user','manajemen pengguna','kelola pengguna'],'users','Pengguna'],
+  [['akun','profil saya','akun saya'],'account','Akun']];
+ function catIn(s){
+  if(has(s,['wheel loader','loader']))return'W';
+  if(has(s,['traktor','tractor']))return'T';
+  if(has(s,['baterai','battery','electric','listrik','elektrik','aki']))return'B';
+  if(has(s,['diesel','solar']))return'D';
+  return'ALL';
+ }
+ function dateIn(raw,s){
+  var now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate()),m,y,t,re;
+  function mk(dd,mm,yy){var D=new Date(yy,mm-1,dd);return D.getMonth()===mm-1&&D.getDate()===dd?D:null}
+  if((m=String(raw).match(/\b(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})\b/))){y=+m[3];if(y<100)y+=2000;return mk(+m[1],+m[2],y)}
+  re=/\b(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?\b/g;
+  while((m=re.exec(s))){
+   if(!MON[m[2]])continue;
+   y=m[3]?+m[3]:today.getFullYear();t=mk(+m[1],MON[m[2]],y);
+   if(!m[3]&&t&&t<today)t=mk(+m[1],MON[m[2]],y+1);
+   return t;
+  }
+  if(/\bhari ini\b/.test(s))return today;
+  if(/\bbesok\b/.test(s))return new Date(today.getFullYear(),today.getMonth(),today.getDate()+1);
+  if(/\blusa\b/.test(s))return new Date(today.getFullYear(),today.getMonth(),today.getDate()+2);
+  return null;
+ }
  function parse(text){
-  var s=norm(text),u=unitIn(text),i;
-  if(/\b(reset|bersihkan)\b/.test(s))return{a:'reset'};
+  var raw=String(text||''),s=norm(raw),u=unitIn(raw),i;
+  if(has(s,['reset','bersihkan','kosongkan','hapus pencarian','ulang pencarian','mulai ulang']))return{a:'reset'};
+  var sched=has(s,SCHED),up=has(s,UP),q=has(s,QW);
   if(u.code){
-   if(/daftar unit|data unit|detail unit|spesifikasi/.test(s))return{a:'unit',code:u.code};
-   if(/breakdown|kerusakan/.test(s))return{a:'nav',v:'breakdown',n:'Data Breakdown'};
+   if(has(s,['daftar unit','data unit','detail unit','spesifikasi','profil unit','info unit','informasi unit']))return{a:'unit',code:u.code};
+   if(!sched&&has(s,['baterai','battery','aki']))return{a:'battery',code:u.code};
+   if(!sched&&has(s,['breakdown','kerusakan','rusak','mogok','break down']))return{a:'nav',v:'breakdown',n:'Data Breakdown'};
    return{a:'sched',code:u.code};
   }
-  if(u.raw&&/jadwal|\bpm\b|unit|cari|servis|service/.test(s))return{a:'miss',raw:u.raw};
-  for(i=0;i<NAV.length;i++)if(NAV[i][0].test(s))return{a:'nav',v:NAV[i][1],n:NAV[i][2],noUnit:NAV[i][1]==='schedule'};
+  if(u.raw&&(sched||has(s,['unit','cari','carikan','tampilkan','tunjukkan','lihat','kapan'])))return{a:'miss',raw:u.raw,digits:u.digits};
+  if(up||(sched&&q))return{a:'list',cat:catIn(s),date:dateIn(raw,s),up:true};
+  for(i=0;i<NAV.length;i++)if(has(s,NAV[i][0]))return{a:'nav',v:NAV[i][1],n:NAV[i][2]};
+  if(sched)return{a:'list',cat:catIn(s),date:dateIn(raw,s)};
   return{a:'none'};
  }
  /*PARSE_END*/
@@ -4233,16 +4284,16 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  var sh=document.createElement('div');sh.className='vc-sheet';sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');sh.setAttribute('aria-labelledby','vcTitle');
  sh.innerHTML='<div class="vc-grip"></div><div class="vc-head"><h3 id="vcTitle">Perintah Suara</h3><button type="button" class="vc-x" id="vcClose" aria-label="Tutup">&#10005;</button></div>'+
   '<button type="button" class="vc-mic" id="vcMic" aria-label="Mulai mendengarkan"><i class="fa-solid fa-microphone"></i></button>'+
-  '<div class="vc-status" id="vcStatus" aria-live="polite"></div>'+
+  '<div class="vc-status" id="vcStatus" aria-live="polite"></div><div class="vc-chips vc-sugg" id="vcSugg"></div>'+
   '<form class="vc-form" id="vcForm"><input id="vcText" type="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Contoh: tolong carikan jadwal PM unit A71" aria-label="Perintah"><button type="submit">Jalankan</button></form>'+
-  '<div class="vc-hint">Sebut kode unit dengan jelas, mis. &ldquo;A71&rdquo; atau &ldquo;A tujuh satu&rdquo;.</div><div class="vc-chips" id="vcChips"></div>';
+  '<div class="vc-hint">Bisa bicara bebas, mis. &ldquo;jadwal PM A71&rdquo;, &ldquo;PM A tujuh satu&rdquo;, &ldquo;unit apa yang servis terdekat&rdquo;, &ldquo;jadwal servis traktor&rdquo;, atau &ldquo;servis tanggal 15 Desember&rdquo;.</div><div class="vc-chips" id="vcChips"></div>';
  var toastEl=document.createElement('div');toastEl.className='vc-toast';
  document.body.appendChild(bd);document.body.appendChild(sh);document.body.appendChild(toastEl);
- var chips=[['Jadwal PM unit A71','tolong carikan jadwal PM unit A71'],['Data Breakdown','buka breakdown'],['Daftar Unit','buka daftar unit']];
+ var chips=[['Jadwal PM unit A71','tolong carikan jadwal PM unit A71'],['Servis terdekat','unit apa yang akan servis terdekat'],['Servis traktor','jadwal servis traktor'],['Data Breakdown','buka breakdown'],['Daftar Unit','buka daftar unit']];
  chips.forEach(function(c){var b=document.createElement('button');b.type='button';b.textContent=c[0];b.addEventListener('click',function(){$('vcText').value=c[1];run(c[1])});$('vcChips').appendChild(b)});
  function setStatus(t,warn){var e=$('vcStatus');e.textContent=t;e.className='vc-status'+(warn?' warn':'')}
- function toast(t){toastEl.textContent=t;toastEl.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){toastEl.classList.remove('show')},2600)}
- function go(v){var b=document.querySelector('#mainNavigation [data-view-target="'+v+'"]');if(b)b.click()}
+ function toast(t,ms){toastEl.textContent=t;toastEl.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){toastEl.classList.remove('show')},ms||2600)}
+ function go(v){var b=document.querySelector('#mainNavigation [data-view-target="'+v+'"]');if(b){b.click();return true}return false}
  function stop(){if(rec){var r=rec;rec=null;try{r.abort()}catch(e){}}sh.classList.remove('listening')}
  function closeVoice(){stop();sh.classList.remove('open');bd.classList.remove('open');$('vcText').blur()}
  function showUnit(code){
@@ -4252,15 +4303,53 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
   window.scrollTo(0,0);toast('Menampilkan jadwal PM unit '+code);
   setTimeout(function(){var r=$('res');if(r&&!r.hidden&&r.scrollIntoView)r.scrollIntoView({behavior:'smooth',block:'start'})},300);
  }
+ function p2(n){return String(n).padStart(2,'0')}
+ function summary(c){
+  var base='Menampilkan jadwal servis'+(c.up?' terdekat':'');
+  try{
+   if(c.date||typeof getUpcomingRows!=='function')return base+(c.date?' tanggal '+p2(c.date.getDate())+'/'+p2(c.date.getMonth()+1)+'/'+c.date.getFullYear():'');
+   var cat=c.cat,rows=getUpcomingRows().filter(function(x){return cat==='T'?x.r.t==='T':cat==='B'?x.r.t==='B':cat==='W'?x.r.t==='W':cat==='D'?(x.r.t!=='B'&&x.r.t!=='T'):true}).slice(0,3);
+   if(!rows.length)return base;
+   return 'Paling awal: '+rows.map(function(x){return x.r.c+' ('+dateId(x.rv)+')'}).join(' · ');
+  }catch(e){return base}
+ }
+ function showList(c){
+  closeVoice();shell.classList.remove('m-gapmode');go('schedule');
+  if(typeof resetSearchFilters==='function')resetSearchFilters();
+  var cf=$('categoryFilter');if(cf&&c.cat&&c.cat!=='ALL'){cf.value=c.cat;cf.dispatchEvent(new Event('change',{bubbles:true}))}
+  if(c.date){var sd=$('serviceDate');if(sd){sd.value=p2(c.date.getDate())+'/'+p2(c.date.getMonth()+1)+'/'+c.date.getFullYear();
+   var sp=$('serviceDatePicker');if(sp)sp.value=c.date.getFullYear()+'-'+p2(c.date.getMonth()+1)+'-'+p2(c.date.getDate());
+   sd.dispatchEvent(new Event('change',{bubbles:true}))}}
+  window.scrollTo(0,0);toast(summary(c),6500);
+ }
+ function similar(d){
+  var o=[];if(typeof by==='undefined'||!d)return o;
+  Object.keys(by).forEach(function(k){var m=k.match(/(\d+)$/);if(m&&+m[1]===+d)o.push(by[k].c)});
+  return o.slice(0,4);
+ }
  function exec(c){
   if(c.a==='sched')return showUnit(c.code);
-  if(c.a==='unit'){closeVoice();go('units');var i=$('unitDirectorySearch');if(i){i.value=c.code;i.dispatchEvent(new Event('input',{bubbles:true}))}window.scrollTo(0,0);return toast('Mencari unit '+c.code)}
-  if(c.a==='nav'){closeVoice();shell.classList.remove('m-gapmode');go(c.v);window.scrollTo(0,0);return toast(c.noUnit?'Membuka Jadwal PM — sebutkan kode unit, mis. A71':'Membuka '+c.n)}
+  if(c.a==='list')return showList(c);
+  if(c.a==='unit'||c.a==='battery'){
+   var v=c.a==='unit'?'units':'batteries',id=c.a==='unit'?'unitDirectorySearch':'batterySearch';
+   if(!document.querySelector('#mainNavigation [data-view-target="'+v+'"]'))return setStatus('Menu ini tidak tersedia untuk akun Anda.',true);
+   closeVoice();go(v);var i=$(id);if(i){i.value=c.code;i.dispatchEvent(new Event('input',{bubbles:true}))}window.scrollTo(0,0);return toast('Mencari '+c.code);
+  }
+  if(c.a==='nav'){
+   if(c.v==='account'){closeVoice();var ab=document.querySelector('#mTabbar [data-m-tab="account"]');if(ab)ab.click();return}
+   if(!document.querySelector('#mainNavigation [data-view-target="'+c.v+'"]'))return setStatus('Menu "'+c.n+'" tidak tersedia untuk akun Anda.',true);
+   closeVoice();shell.classList.remove('m-gapmode');go(c.v);window.scrollTo(0,0);return toast('Membuka '+c.n);
+  }
   if(c.a==='reset'){closeVoice();go('schedule');if(typeof resetSearchFilters==='function')resetSearchFilters();return toast('Pencarian direset')}
-  if(c.a==='miss')return setStatus('Unit "'+c.raw+'" tidak ditemukan di master. Coba lagi, mis. "jadwal PM unit A71".',true);
-  setStatus('Perintah belum dikenali. Coba: "tolong carikan jadwal PM unit A71".',true);
+  if(c.a==='miss'){
+   var sg=similar(c.digits);setStatus('Unit "'+c.raw+'" tidak ditemukan di master.'+(sg.length?' Maksud Anda:':' Coba lagi, mis. "jadwal PM unit A71".'),true);
+   sg.forEach(function(code){var b=document.createElement('button');b.type='button';b.textContent=code;b.addEventListener('click',function(){showUnit(code)});$('vcSugg').appendChild(b)});
+   return;
+  }
+  setStatus('Perintah belum dikenali. Coba: "jadwal PM A71" atau "unit apa yang servis terdekat".',true);
  }
  function run(texts){
+  $('vcSugg').innerHTML='';
   texts=[].concat(texts);var cmd=null,i,c;
   for(i=0;i<texts.length;i++){c=parse(texts[i]);if(!cmd)cmd=c;if(c.a!=='none'&&c.a!=='miss'){cmd=c;break}}
   if(!cmd||!String(texts[0]||'').trim())return setStatus('Belum ada perintah. Ucapkan atau ketik dulu.',true);
@@ -4287,7 +4376,7 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
   try{r.start()}catch(x){setStatus('Tidak bisa memulai mikrofon. Ketik perintah di bawah.',true)}
  }
  function openVoice(){
-  $('vcText').value='';setStatus('');sh.classList.add('open');bd.classList.add('open');start();
+  $('vcText').value='';$('vcSugg').innerHTML='';setStatus('');sh.classList.add('open');bd.classList.add('open');start();
  }
  vbtn.addEventListener('click',openVoice);
  $('vcMic').addEventListener('click',function(){if(rec)stop();else start()});
