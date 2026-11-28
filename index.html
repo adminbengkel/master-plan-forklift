@@ -4006,6 +4006,66 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  .m-sheet-info{padding:2px 2px 6px;font-size:13px;color:#64748b;overflow-wrap:anywhere}
 }
 </style>
+<style id="mobile-pages">
+/* ===== Revisi HP: Analisa Laju Kerja & Jadwal PM (hanya <= 700px) ===== */
+@media(max-width:700px){
+ /* -- Analisa Laju Kerja -- */
+ #appShell #rateAnalysisPage>.ud-head .ud-head-text p{display:none}
+ #appShell #rateAnalysisPage .rate-info{display:none}
+ #appShell #rateAnalysisPage .rate-toolbar{padding:12px;gap:10px}
+ #appShell #rateAnalysisPage .rt-actions{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;grid-column:1/-1}
+ #appShell #rateAnalysisPage .rt-actions button{flex:1 1 auto;width:auto;height:38px!important;min-height:0!important;padding:0 12px!important;font-size:12.5px!important;border-radius:10px!important;white-space:nowrap}
+ #appShell #rateAnalysisPage .rt-actions button.rt-reset{flex:0 0 auto}
+ #appShell #rateAnalysisPage .wo-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin:0 0 12px!important}
+ #appShell #rateAnalysisPage .wo-kpi.rk{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:8px;min-height:0;padding:9px 10px;border-radius:14px}
+ #appShell #rateAnalysisPage .rk .rk-wm{display:none}
+ #appShell #rateAnalysisPage .rk .rk-icon{width:30px;height:30px;font-size:13px;box-shadow:none}
+ #appShell #rateAnalysisPage .rk-body small{display:block;font-size:10.5px!important;line-height:1.2!important;font-weight:700}
+ #appShell #rateAnalysisPage .rk-body strong{display:block;font-size:19px!important;line-height:1.15!important;margin-top:1px!important}
+ #appShell #rateAnalysisPage .rk-body strong#ratePeriodLabel{font-size:14px!important}
+ #appShell #rateAnalysisPage .wo-kpi.rk{min-height:0!important;height:auto!important}
+
+ /* -- Jadwal PM: tombol berdampingan -- */
+ #appShell[data-active-view="schedule"] .control-toolbar .toolbar-actions{display:flex!important;flex-direction:row;gap:8px;grid-column:auto}
+ #appShell[data-active-view="schedule"] .toolbar-actions .pdf-btn{flex:1 1 auto;width:auto;height:38px;min-height:0;padding:0 12px;font-size:12.5px;border-radius:10px;white-space:nowrap;justify-content:center}
+ #appShell[data-active-view="schedule"] .toolbar-actions .pdf-btn.reset-btn{flex:0 0 auto}
+ #appShell[data-active-view="schedule"] .toolbar-actions #exportPdfBtnMain{grid-column:auto}
+
+ /* -- Jadwal PM: simulator di atas, satu kolom -- */
+ #appShell #res .dashboard-grid,#appShell #res .dashboard-grid.simulator-minimized{grid-template-columns:minmax(0,1fr)!important;gap:12px}
+ #appShell #res .simulator-card,#appShell #res .dashboard-grid.simulator-minimized .simulator-card{display:block;padding:12px}
+ #appShell #res .dashboard-grid.simulator-minimized .simulator-heading{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px}
+ #appShell #res .dashboard-grid.simulator-minimized .simulator-heading h2{display:block;margin:0;font-size:15px}
+ #appShell #res .dashboard-grid.simulator-minimized .simulator-subtitle{display:block;font-size:11px;line-height:1.3}
+ #appShell #res .dashboard-grid.simulator-minimized .simulator-toggle{width:auto;min-width:0;padding:7px 10px;justify-content:center;font-size:12px;min-height:0;white-space:nowrap}
+ #appShell #res .dashboard-grid.simulator-minimized .simulator-toggle span{display:inline}
+ #appShell #res .dashboard-grid.simulator-minimized .simulator-chevron{display:inline-block}
+ #appShell #res .simulator-card:not(.simulator-collapsed) .simulator-content{border-left:0;border-top:1px solid #e3e9f4;padding:12px 0 0;margin-top:10px}
+
+ /* -- Jadwal PM: tabel muat satu layar tanpa geser -- */
+ #appShell #res .card{padding:12px 8px}
+ #appShell #res .card h2{font-size:15px;margin:0 0 8px 4px}
+ #appShell #res .wrap{overflow-x:visible}
+ #appShell #res .wrap table{width:100%;min-width:0;table-layout:auto;font-size:9.5px}
+ #appShell #res .wrap th{padding:6px 1px;font-size:7px;letter-spacing:0;white-space:normal;line-height:1.15;text-align:center}
+ #appShell #res .wrap td{padding:5px 1px;font-size:9.5px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+ #appShell #res .wrap td.l{font-size:9px}
+ #appShell #res #tb td:nth-child(2) span,#appShell #res #tb td:nth-child(2) b{white-space:normal}
+ #appShell #res #tb td input{width:28px;min-width:0;height:26px;padding:2px;font-size:13px;border-radius:6px}
+ #appShell #res .wrap [class*="t200"],#appShell #res .wrap [class*="t400"],#appShell #res .wrap [class*="t1200"],#appShell #res .wrap [class*="t2400"]{padding:1px 3px;font-size:7.5px;white-space:normal;line-height:1.2;letter-spacing:-.2px}
+ #appShell #res .mx th,#appShell #res .mx td{padding:5px 2px}
+ #appShell #res #tb td:nth-child(1),#appShell #res #tb td:nth-child(4),#appShell #res #tb td:nth-child(7){white-space:nowrap;overflow-wrap:normal}
+ #appShell #res #tb td:nth-child(4),#appShell #res #tb td:nth-child(7){font-size:7.8px;letter-spacing:-.2px}
+ #appShell #res #tb td:nth-child(5){font-size:8.5px;overflow-wrap:normal}
+ #appShell #res #tb td:nth-child(1){font-size:8.5px}
+ #appShell #res #tb td:nth-child(2) [class*="t"]{white-space:nowrap}
+ #appShell #res table.mx{table-layout:fixed}
+ #appShell #res table.mx th:first-child,#appShell #res table.mx td:first-child{width:34%}
+ #appShell #res .note{font-size:10.5px}
+ #appShell #res .mx td{vertical-align:middle}
+ #appShell #res #rs{min-height:0;height:34px;padding:0 12px;font-size:12px}
+}
+</style>
 <script>
 (function(){
  var shell=document.getElementById('appShell');if(!shell)return;
