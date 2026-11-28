@@ -890,6 +890,7 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
   </section>
 
   <section class="dash-panel pmgap-panel" id="pmGapPanel" data-view="dashboard" aria-label="Selisih jadwal PM dan WO aktual">
+    <button type="button" class="m-back" id="mGapBack"><i class="fa-solid fa-chevron-left"></i> Kembali ke Beranda</button>
     <div class="dp-head"><i class="fa-solid fa-scale-balanced dp-ico"></i><h3>Selisih Jadwal PM vs WO Aktual</h3></div>
     <div class="pmgap-tabs" role="tablist">
       <button type="button" class="pmgap-tab on" data-pmgap-tab="gap" role="tab" aria-selected="true">Selisih jadwal</button>
@@ -3892,7 +3893,7 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
 <style id="mobile-home">
 /* ===== Beranda HP: header + pencarian, kartu geser, kisi menu, tab bawah =====
    Hanya aktif pada layar <= 700px. Desktop dan tablet tidak berubah. */
-.m-top,.m-menu,.m-tabbar,.m-sheet,.m-sheet-bd{display:none}
+.m-top,.m-menu,.m-tabbar,.m-sheet,.m-sheet-bd,.m-back{display:none}
 @media(max-width:700px){
  body.dash-light{background:#f4f6f9}
  /* ---- Header ---- */
@@ -3911,26 +3912,32 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  .m-dot{position:absolute;top:8px;right:9px;width:9px;height:9px;border-radius:50%;background:#22c55e;border:2px solid #fff;box-sizing:content-box}
  .m-dot[hidden]{display:none}
  .m-search{display:none;align-items:center;gap:10px;height:50px;margin:14px 0 0;padding:0 16px;border-radius:16px;background:#e9edf3}
- #appShell[data-active-view="dashboard"] .m-search{display:flex}
+ #appShell .m-search,#appShell #mBell{display:none!important}
+ #appShell #dashboardOverview{display:none!important}
+ #appShell #pmGapPanel{display:none!important}
+ #appShell.m-gapmode #pmGapPanel{display:block!important}
+ #appShell.m-gapmode .dash-kpis,#appShell.m-gapmode .dash-row,#appShell.m-gapmode .m-menu,#appShell.m-gapmode .view-heading{display:none!important}
+ #appMain .m-back{display:inline-flex;align-items:center;gap:6px;min-height:0;padding:4px 0 10px;border:0;background:none;color:#15803d;font-size:14px;font-weight:700;cursor:pointer}
  .m-search i{flex:0 0 auto;color:#64748b;font-size:17px}
  #appShell .m-search input{flex:1 1 auto;min-width:0;height:100%;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;outline:0;font-size:16px;color:#0f172a}
  #appShell .m-search input::placeholder{color:#7b8798}
 
  /* ---- Judul ---- */
  #appShell .view-heading{margin:8px 0 12px}
- body.dash-light #appShell .view-heading h2{font-size:28px;font-weight:800}
+ body.dash-light #appShell .view-heading h2{font-size:24px;font-weight:800}
+ #appShell[data-active-view="dashboard"] .view-heading p{display:none}
+ #appShell .dash-kpis{margin-bottom:12px}
  body.dash-light #appShell .view-heading p.welcome-line{font-size:14px}
 
- /* ---- Kartu ringkasan: geser ke samping ---- */
- #appShell .dash-kpis{display:flex;gap:12px;margin:0 -14px 16px;padding:2px 14px 10px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:0 14px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
- #appShell .dash-kpis::-webkit-scrollbar{display:none}
- #appShell .dk-card{flex:0 0 min(43vw,176px);flex-direction:column;align-items:flex-start;gap:8px;min-height:0;padding:14px;border-radius:18px;scroll-snap-align:start;box-shadow:0 4px 16px rgba(15,23,42,.07)}
+ /* ---- Kartu ringkasan: 2x2 ringkas, muat satu layar ---- */
+ #appShell .dash-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px;padding:0;overflow:visible}
+ #appShell .dk-card{display:grid;grid-template-columns:30px minmax(0,1fr);gap:0 8px;align-items:start;align-content:start;min-height:0;padding:9px 10px;border-radius:14px;box-shadow:0 3px 10px rgba(15,23,42,.06)}
  #appShell .dk-card .dk-wm{display:none}
- #appShell .dk-icon{width:38px;height:38px;font-size:16px;box-shadow:none}
- #appShell .dk-body{width:100%}
- #appShell .dk-title{font-size:12.5px;line-height:1.3;min-height:32px}
- #appShell .dk-value{font-size:32px;margin-top:4px}
- #appShell .dk-sub{font-size:11px;line-height:1.35;margin-top:2px}
+ #appShell .dk-icon{width:30px;height:30px;font-size:13px;box-shadow:none}
+ #appShell .dk-body{display:contents}
+ #appShell .dk-title{grid-column:2;grid-row:1;align-self:center;font-size:10.5px;line-height:1.2;min-height:0}
+ #appShell .dk-value{grid-column:1/-1;font-size:22px;margin-top:2px;line-height:1.1}
+ #appShell .dk-sub{grid-column:1/-1;font-size:9.5px;line-height:1.25;margin-top:2px}
 
  /* ---- Status unit & notifikasi ---- */
  #appShell .dash-row{grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:6px}
@@ -4029,25 +4036,26 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  // Kisi menu
  document.querySelectorAll('.m-tile').forEach(function(t){t.addEventListener('click',function(){
   if(t.dataset.mGroup)return openGroup(t.dataset.mGroup);
-  if(t.dataset.mGap){go('dashboard');return scrollTo('pmGapPanel')}
+  if(t.dataset.mGap){go('dashboard');shell.classList.add('m-gapmode');return window.scrollTo({top:0})}
   if(t.dataset.mGo)go(t.dataset.mGo);
  })});
  $('mMenuAll').addEventListener('click',openAllMenu);
  $('mMenuBtn').addEventListener('click',openAllMenu);
- $('mBell').addEventListener('click',function(){go('dashboard');scrollTo('dashboardOverview')});
+ var nv=$('mainNavigation');if(nv)nv.addEventListener('click',function(e){if(e.target.closest('[data-view-target="dashboard"]'))shell.classList.remove('m-gapmode')});
+ $('mGapBack').addEventListener('click',function(){shell.classList.remove('m-gapmode');window.scrollTo({top:0})});
  $('mSheetBd').addEventListener('click',closeSheet);
  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet()});
 
  // Tab bawah
  document.querySelectorAll('#mTabbar [data-m-tab]').forEach(function(b){b.addEventListener('click',function(){
   var t=b.dataset.mTab;if(t==='account')return openAccount();
-  closeSheet();go(t);window.scrollTo({top:0});
+  closeSheet();shell.classList.remove('m-gapmode');go(t);window.scrollTo({top:0});
  })});
- function syncTabs(){var v=shell.dataset.activeView||'dashboard';document.querySelectorAll('#mTabbar [data-m-tab]').forEach(function(b){b.classList.toggle('on',b.dataset.mTab===v)})}
+ function syncTabs(){var v=shell.dataset.activeView||'dashboard';if(v!=='dashboard')shell.classList.remove('m-gapmode');document.querySelectorAll('#mTabbar [data-m-tab]').forEach(function(b){b.classList.toggle('on',b.dataset.mTab===v)})}
  new MutationObserver(syncTabs).observe(shell,{attributes:true,attributeFilter:['data-active-view']});syncTabs();
 
  // Pencarian unit -> Daftar Unit
- $('mSearchForm').addEventListener('submit',function(e){
+ if($('mSearchForm'))$('mSearchForm').addEventListener('submit',function(e){
   e.preventDefault();var q=$('mSearch').value.trim();go('units');
   var inp=$('unitDirectorySearch');if(inp){inp.value=q;inp.dispatchEvent(new Event('input',{bubbles:true}))}
   $('mSearch').blur();window.scrollTo({top:0});
