@@ -775,6 +775,7 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
   <nav class="m-tabbar" id="mTabbar" aria-label="Menu cepat">
     <button type="button" data-m-tab="dashboard"><span class="m-tab-pill"><i class="fa-solid fa-house"></i></span><span>Beranda</span></button>
     <button type="button" data-m-tab="schedule"><span class="m-tab-pill"><i class="fa-solid fa-calendar-days"></i></span><span>Jadwal PM</span></button>
+    <button type="button" class="m-voice" id="mVoiceBtn" aria-label="Perintah suara"><span class="m-tab-pill"><i class="fa-solid fa-microphone"></i></span><span>Voice</span></button>
     <button type="button" data-m-tab="breakdown"><span class="m-tab-pill"><i class="fa-solid fa-triangle-exclamation"></i></span><span>Breakdown</span></button>
     <button type="button" data-m-tab="account"><span class="m-tab-pill"><i class="fa-solid fa-user"></i></span><span>Akun</span></button>
   </nav>
@@ -4144,6 +4145,155 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  if(nav)nav.addEventListener('click',function(e){if(mq.matches&&e.target.closest('[data-view-target]'))set(false)});
  var off=function(e){if(!e.matches)set(false)};
  if(mq.addEventListener)mq.addEventListener('change',off);else if(mq.addListener)mq.addListener(off);
+})();
+</script>
+<style id="voice-ui-css">
+.fa-microphone{--fa:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 384 512'%3E%3Cpath d='M192 0C139 0 96 43 96 96v160c0 53 43 96 96 96s96-43 96-96V96c0-53-43-96-96-96M64 216c0-13.3-10.7-24-24-24s-24 10.7-24 24v40c0 89.1 66.2 162.7 152 174.4V464h-48c-13.3 0-24 10.7-24 24s10.7 24 24 24h144c13.3 0 24-10.7 24-24s-10.7-24-24-24h-48v-33.6c85.8-11.7 152-85.3 152-174.4v-40c0-13.3-10.7-24-24-24s-24 10.7-24 24v40c0 70.7-57.3 128-128 128S64 326.7 64 256z'/%3E%3C/svg%3E")}
+#appShell .m-tabbar{grid-template-columns:repeat(5,1fr)}
+.m-tabbar button.m-voice .m-tab-pill{background:#15803d;color:#fff}
+.m-tabbar button.m-voice{color:#15803d;font-weight:700}
+.vc-bd{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:1190;opacity:0;pointer-events:none;transition:opacity .2s}
+.vc-bd.open{opacity:1;pointer-events:auto}
+.vc-sheet{position:fixed;left:0;right:0;bottom:0;z-index:1200;background:#fff;color:#0f172a;border-radius:20px 20px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s ease;box-shadow:0 -10px 30px rgba(15,23,42,.18);max-height:90vh;overflow:auto;color-scheme:light;text-align:center;visibility:hidden}
+.vc-sheet.open{transform:none;visibility:visible}
+.vc-grip{width:42px;height:4px;border-radius:2px;background:#d5dbe6;margin:0 auto 10px}
+.vc-head{display:flex;align-items:center;justify-content:space-between}
+.vc-head h3{margin:0;font-size:17px}
+.vc-x{border:0;background:#f1f5f9;border-radius:50%;width:34px;height:34px;font-size:15px;cursor:pointer;color:#475569}
+.vc-mic{width:76px;height:76px;border-radius:50%;border:0;background:#15803d;color:#fff;font-size:30px;margin:16px auto 10px;display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 16px rgba(21,128,61,.35)}
+.vc-sheet.listening .vc-mic{background:#dc2626;animation:vcPulse 1.2s infinite}
+@keyframes vcPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.45)}100%{box-shadow:0 0 0 22px rgba(220,38,38,0)}}
+.vc-status{min-height:38px;font-size:13.5px;color:#475569;line-height:1.4;margin-bottom:10px}
+.vc-status.warn{color:#b45309}
+.vc-form{display:flex;gap:8px}
+.vc-form input{flex:1;min-width:0;height:46px;border:1px solid #dbe3f0;border-radius:12px;padding:0 12px;font-size:16px;background:#fff;color:#0f172a}
+.vc-form button{height:46px;padding:0 16px;border:0;border-radius:12px;background:#15803d;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+.vc-hint{font-size:12px;color:#64748b;margin:10px 0 8px}
+.vc-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.vc-chips button{border:1px solid #cfe3d3;background:#f0f8f2;color:#166534;border-radius:999px;padding:8px 12px;font-size:12.5px;font-weight:600;cursor:pointer}
+.vc-toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;z-index:1300;opacity:0;pointer-events:none;transition:opacity .2s;max-width:88vw;text-align:center}
+.vc-toast.show{opacity:1}
+</style>
+<script id="voice-ui-js">
+(function(){
+ var shell=document.getElementById('appShell'),tab=document.getElementById('mTabbar'),vbtn=document.getElementById('mVoiceBtn');
+ if(!shell||!tab||!vbtn)return;
+ function $(i){return document.getElementById(i)}
+ /*PARSE_START*/
+ var DIG={nol:'0',kosong:'0',satu:'1',dua:'2',tiga:'3',empat:'4',lima:'5',enam:'6',tujuh:'7',delapan:'8',sembilan:'9'},
+     LET={ei:'a',bi:'b',be:'b',si:'c',ce:'c',di:'d',de:'d',ti:'t',te:'t',ef:'f',dabelyu:'w',wi:'w'};
+ function norm(s){
+  var t=String(s||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean),o=[],run='',pu=false;
+  function flush(){if(run)o.push(run);run='';pu=false}
+  t.forEach(function(w){
+   if(/^\d+$/.test(w)){run+=w;pu=false}
+   else if(DIG[w]!==undefined){if(pu){run=run.slice(0,-1)+DIG[w]}else run+=DIG[w];pu=false}
+   else if(w==='sepuluh'){run+='10';pu=false}
+   else if(w==='sebelas'){run+='11';pu=false}
+   else if(w==='puluh'&&run){run+='0';pu=true}
+   else if(w==='belas'&&run){run=run.slice(0,-1)+'1'+run.slice(-1);pu=false}
+   else{flush();o.push(w)}
+  });flush();
+  return o.join(' ');
+ }
+ function lookup(l,d){
+  if(typeof by==='undefined')return null;
+  var c=[l+d,l+' '+d,l+'-'+d];
+  for(var i=0;i<c.length;i++)if(by[c[i]])return by[c[i]].c;
+  return null;
+ }
+ function unitIn(text){
+  var s=norm(text).replace(/\b(ei|bi|be|si|ce|di|de|ti|te|ef|dabelyu|wi)\s+(?=\d)/g,function(m,l){return LET[l]+' '});
+  var re=/\b([a-z]{1,2})\s?(\d{1,3})\b/g,m,raw=null;
+  while((m=re.exec(s))){
+   var c=lookup(m[1],m[2]);if(c)return{code:c};
+   if(!raw&&m[1]!=='pm')raw=(m[1]+m[2]).toUpperCase();
+  }
+  return{raw:raw};
+ }
+ var NAV=[[/breakdown|kerusakan/,'breakdown','Data Breakdown'],[/beranda|dashboard|halaman utama|home/,'dashboard','Beranda'],
+  [/daftar unit|data unit/,'units','Daftar Unit'],[/baterai|aki/,'batteries','Data Baterai'],[/persetujuan/,'reschedule','Persetujuan'],
+  [/riwayat/,'history','Riwayat'],[/analisis wo|analisa wo/,'woAnalysis','Analisis WO'],[/laju/,'rateAnalysis','Analisis Laju Unit'],
+  [/jadwal|\bpm\b|servis|service/,'schedule','Jadwal PM']];
+ function parse(text){
+  var s=norm(text),u=unitIn(text),i;
+  if(/\b(reset|bersihkan)\b/.test(s))return{a:'reset'};
+  if(u.code){
+   if(/daftar unit|data unit|detail unit|spesifikasi/.test(s))return{a:'unit',code:u.code};
+   if(/breakdown|kerusakan/.test(s))return{a:'nav',v:'breakdown',n:'Data Breakdown'};
+   return{a:'sched',code:u.code};
+  }
+  if(u.raw&&/jadwal|\bpm\b|unit|cari|servis|service/.test(s))return{a:'miss',raw:u.raw};
+  for(i=0;i<NAV.length;i++)if(NAV[i][0].test(s))return{a:'nav',v:NAV[i][1],n:NAV[i][2],noUnit:NAV[i][1]==='schedule'};
+  return{a:'none'};
+ }
+ /*PARSE_END*/
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,errored=false;
+ var bd=document.createElement('div');bd.className='vc-bd';
+ var sh=document.createElement('div');sh.className='vc-sheet';sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');sh.setAttribute('aria-labelledby','vcTitle');
+ sh.innerHTML='<div class="vc-grip"></div><div class="vc-head"><h3 id="vcTitle">Perintah Suara</h3><button type="button" class="vc-x" id="vcClose" aria-label="Tutup">&#10005;</button></div>'+
+  '<button type="button" class="vc-mic" id="vcMic" aria-label="Mulai mendengarkan"><i class="fa-solid fa-microphone"></i></button>'+
+  '<div class="vc-status" id="vcStatus" aria-live="polite"></div>'+
+  '<form class="vc-form" id="vcForm"><input id="vcText" type="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Contoh: tolong carikan jadwal PM unit A71" aria-label="Perintah"><button type="submit">Jalankan</button></form>'+
+  '<div class="vc-hint">Sebut kode unit dengan jelas, mis. &ldquo;A71&rdquo; atau &ldquo;A tujuh satu&rdquo;.</div><div class="vc-chips" id="vcChips"></div>';
+ var toastEl=document.createElement('div');toastEl.className='vc-toast';
+ document.body.appendChild(bd);document.body.appendChild(sh);document.body.appendChild(toastEl);
+ var chips=[['Jadwal PM unit A71','tolong carikan jadwal PM unit A71'],['Data Breakdown','buka breakdown'],['Daftar Unit','buka daftar unit']];
+ chips.forEach(function(c){var b=document.createElement('button');b.type='button';b.textContent=c[0];b.addEventListener('click',function(){$('vcText').value=c[1];run(c[1])});$('vcChips').appendChild(b)});
+ function setStatus(t,warn){var e=$('vcStatus');e.textContent=t;e.className='vc-status'+(warn?' warn':'')}
+ function toast(t){toastEl.textContent=t;toastEl.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){toastEl.classList.remove('show')},2600)}
+ function go(v){var b=document.querySelector('#mainNavigation [data-view-target="'+v+'"]');if(b)b.click()}
+ function stop(){if(rec){var r=rec;rec=null;try{r.abort()}catch(e){}}sh.classList.remove('listening')}
+ function closeVoice(){stop();sh.classList.remove('open');bd.classList.remove('open');$('vcText').blur()}
+ function showUnit(code){
+  closeVoice();shell.classList.remove('m-gapmode');go('schedule');
+  var cf=$('categoryFilter');if(cf&&cf.value!=='ALL'){cf.value='ALL';cf.dispatchEvent(new Event('change',{bubbles:true}))}
+  var q=$('q');if(q){q.value=code;q.dispatchEvent(new Event('input',{bubbles:true}))}
+  window.scrollTo(0,0);toast('Menampilkan jadwal PM unit '+code);
+  setTimeout(function(){var r=$('res');if(r&&!r.hidden&&r.scrollIntoView)r.scrollIntoView({behavior:'smooth',block:'start'})},300);
+ }
+ function exec(c){
+  if(c.a==='sched')return showUnit(c.code);
+  if(c.a==='unit'){closeVoice();go('units');var i=$('unitDirectorySearch');if(i){i.value=c.code;i.dispatchEvent(new Event('input',{bubbles:true}))}window.scrollTo(0,0);return toast('Mencari unit '+c.code)}
+  if(c.a==='nav'){closeVoice();shell.classList.remove('m-gapmode');go(c.v);window.scrollTo(0,0);return toast(c.noUnit?'Membuka Jadwal PM — sebutkan kode unit, mis. A71':'Membuka '+c.n)}
+  if(c.a==='reset'){closeVoice();go('schedule');if(typeof resetSearchFilters==='function')resetSearchFilters();return toast('Pencarian direset')}
+  if(c.a==='miss')return setStatus('Unit "'+c.raw+'" tidak ditemukan di master. Coba lagi, mis. "jadwal PM unit A71".',true);
+  setStatus('Perintah belum dikenali. Coba: "tolong carikan jadwal PM unit A71".',true);
+ }
+ function run(texts){
+  texts=[].concat(texts);var cmd=null,i,c;
+  for(i=0;i<texts.length;i++){c=parse(texts[i]);if(!cmd)cmd=c;if(c.a!=='none'&&c.a!=='miss'){cmd=c;break}}
+  if(!cmd||!String(texts[0]||'').trim())return setStatus('Belum ada perintah. Ucapkan atau ketik dulu.',true);
+  exec(cmd);
+ }
+ function start(){
+  if(!SR){setStatus('Perekam suara tidak tersedia di browser ini. Ketik perintah di bawah, atau tekan ikon mikrofon di keyboard HP lalu bicara.',true);$('vcText').focus();return}
+  stop();errored=false;var r=new SR(),done=false;rec=r;
+  r.lang='id-ID';r.interimResults=true;r.continuous=false;r.maxAlternatives=3;
+  r.onstart=function(){sh.classList.add('listening');setStatus('Mendengarkan… ucapkan perintah Anda')};
+  r.onresult=function(e){
+   var res=e.results[e.results.length-1];$('vcText').value=res[0].transcript;
+   if(res.isFinal){done=true;var a=[];for(var i=0;i<res.length;i++)a.push(res[i].transcript);run(a)}
+  };
+  r.onerror=function(e){
+   var k=e&&e.error;if(k==='aborted')return;errored=true;
+   var m={'not-allowed':'Izin mikrofon ditolak. Aktifkan izin mikrofon untuk situs ini di pengaturan browser, atau ketik perintah di bawah.',
+    'service-not-allowed':'Pengenalan suara tidak aktif di HP ini. Ketik perintah di bawah, atau tekan ikon mikrofon di keyboard HP.',
+    'network':'Pengenalan suara butuh koneksi internet. Anda tetap bisa mengetik perintah di bawah.',
+    'audio-capture':'Mikrofon tidak ditemukan. Ketik perintah di bawah.','no-speech':'Tidak ada suara terdengar. Ketuk mikrofon untuk mencoba lagi.'};
+   setStatus(m[k]||'Gagal mendengarkan ('+k+'). Ketik perintah di bawah.',true);
+  };
+  r.onend=function(){sh.classList.remove('listening');if(rec===r)rec=null;if(!done&&!errored&&sh.classList.contains('open'))setStatus('Tidak ada suara terdengar. Ketuk mikrofon untuk mencoba lagi.',true)};
+  try{r.start()}catch(x){setStatus('Tidak bisa memulai mikrofon. Ketik perintah di bawah.',true)}
+ }
+ function openVoice(){
+  $('vcText').value='';setStatus('');sh.classList.add('open');bd.classList.add('open');start();
+ }
+ vbtn.addEventListener('click',openVoice);
+ $('vcMic').addEventListener('click',function(){if(rec)stop();else start()});
+ $('vcClose').addEventListener('click',closeVoice);bd.addEventListener('click',closeVoice);
+ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeVoice()});
+ $('vcForm').addEventListener('submit',function(e){e.preventDefault();stop();run($('vcText').value)});
 })();
 </script>
 </body>
