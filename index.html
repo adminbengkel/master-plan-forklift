@@ -772,6 +772,14 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
 <div id="appShell" class="date-home" hidden>
   <span id="userBadge" hidden></span>
   <div id="mobileNavBackdrop" class="mobile-nav-backdrop"></div>
+  <nav class="m-tabbar" id="mTabbar" aria-label="Menu cepat">
+    <button type="button" data-m-tab="dashboard"><span class="m-tab-pill"><i class="fa-solid fa-house"></i></span><span>Beranda</span></button>
+    <button type="button" data-m-tab="schedule"><span class="m-tab-pill"><i class="fa-solid fa-calendar-days"></i></span><span>Jadwal PM</span></button>
+    <button type="button" data-m-tab="breakdown"><span class="m-tab-pill"><i class="fa-solid fa-triangle-exclamation"></i></span><span>Breakdown</span></button>
+    <button type="button" data-m-tab="account"><span class="m-tab-pill"><i class="fa-solid fa-user"></i></span><span>Akun</span></button>
+  </nav>
+  <div class="m-sheet-bd" id="mSheetBd"></div>
+  <div class="m-sheet" id="mSheet" role="dialog" aria-modal="true" aria-labelledby="mSheetTitle"><div class="m-sheet-grip"></div><h3 id="mSheetTitle"></h3><div class="m-sheet-body" id="mSheetBody"></div></div>
 
   <div class="app-layout">
     <div class="sidebar-col">
@@ -828,6 +836,15 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
       <div class="stats-right">
         <button id="logoutBtn" type="button" class="top-logout" title="Keluar"><span class="top-avatar"><i class="fa-solid fa-user"></i></span><span>Keluar</span><i class="fa-solid fa-right-from-bracket"></i></button>
       </div>
+      <div class="m-top" id="mTop">
+        <div class="m-row">
+          <span class="m-logo"><i class="fa-solid fa-screwdriver-wrench"></i></span>
+          <div class="m-title"><b>Bengkel MBK</b><small id="mSync">Memuat…</small></div>
+          <button type="button" class="m-ic" id="mBell" aria-label="Buka notifikasi"><i class="fa-solid fa-bell"></i><span class="m-dot" id="mBellDot" hidden></span></button>
+          <button type="button" class="m-ic" id="mMenuBtn" aria-label="Semua menu"><i class="fa-solid fa-sliders"></i></button>
+        </div>
+        <form class="m-search" id="mSearchForm" role="search"><i class="fa-solid fa-magnifying-glass"></i><input id="mSearch" type="search" placeholder="Cari unit (kode atau departemen)" aria-label="Cari unit" autocomplete="off" enterkeyhint="search"></form>
+      </div>
     </div>
     <main class="app-main" id="appMain">
       <div class="view-heading"><div><h2 id="activeViewTitle">Dashboard</h2><p id="activeViewSubtitle">Ringkasan kondisi PM dan notifikasi penting.</p></div></div>
@@ -857,6 +874,20 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
       </div>
     </section>
   </div>
+
+  <section class="m-menu" data-view="dashboard" aria-label="Menu utama">
+    <div class="m-menu-head"><h3>Menu Utama</h3><button type="button" class="m-link" id="mMenuAll">Lihat semua <i class="fa-solid fa-chevron-right"></i></button></div>
+    <div class="m-grid">
+      <button type="button" class="m-tile" data-m-group="master"><span class="m-tile-ic"><i class="fa-solid fa-database"></i></span><span class="m-tile-t">Master Data</span></button>
+      <button type="button" class="m-tile" data-m-gap="1"><span class="m-tile-ic"><i class="fa-solid fa-list-check"></i></span><span class="m-tile-t">Selisih PM</span></button>
+      <button type="button" class="m-tile" data-m-go="schedule"><span class="m-tile-ic"><i class="fa-solid fa-calendar-days"></i></span><span class="m-tile-t">Jadwal PM</span></button>
+      <button type="button" class="m-tile" data-m-go="breakdown"><span class="m-tile-ic"><i class="fa-solid fa-triangle-exclamation"></i></span><span class="m-tile-t">Data Breakdown</span></button>
+      <button type="button" class="m-tile" data-m-go="woAnalysis"><span class="m-tile-ic"><i class="fa-solid fa-file-lines"></i></span><span class="m-tile-t">Monitoring WO</span></button>
+      <button type="button" class="m-tile" data-m-go="rateAnalysis"><span class="m-tile-ic"><i class="fa-solid fa-chart-line"></i></span><span class="m-tile-t">Analisis Laju Kerja</span></button>
+      <button type="button" class="m-tile" data-m-group="approvals"><span class="m-tile-ic"><i class="fa-solid fa-clipboard-check"></i></span><span class="m-tile-t">Persetujuan &amp; Audit</span></button>
+      <button type="button" class="m-tile" data-m-group="operations"><span class="m-tile-ic"><i class="fa-solid fa-screwdriver-wrench"></i></span><span class="m-tile-t">Operasional Maintenance</span></button>
+    </div>
+  </section>
 
   <section class="dash-panel pmgap-panel" id="pmGapPanel" data-view="dashboard" aria-label="Selisih jadwal PM dan WO aktual">
     <div class="dp-head"><i class="fa-solid fa-scale-balanced dp-ico"></i><h3>Selisih Jadwal PM vs WO Aktual</h3></div>
@@ -3858,6 +3889,181 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  #upcomingServicesCard .action-buttons button{justify-content:center;width:100%}
 }
 </style>
+<style id="mobile-home">
+/* ===== Beranda HP: header + pencarian, kartu geser, kisi menu, tab bawah =====
+   Hanya aktif pada layar <= 700px. Desktop dan tablet tidak berubah. */
+.m-top,.m-menu,.m-tabbar,.m-sheet,.m-sheet-bd{display:none}
+@media(max-width:700px){
+ body.dash-light{background:#f4f6f9}
+ /* ---- Header ---- */
+ #appShell .app-header .mobile-nav-btn,#appShell .app-header .brand-left,#appShell .app-header .stats-right{display:none!important}
+ #appShell .app-header,body.dash-light #appShell .app-header{display:block;padding:12px 14px 8px;margin:0 -14px 8px;background:rgba(244,246,249,.94);border:0;border-bottom:0}
+ body #appShell[data-active-view="dashboard"] .app-header{position:static}
+ .m-top{display:block}
+ .m-row{display:flex;align-items:center;gap:10px}
+ .m-logo{flex:0 0 42px;width:42px;height:42px;border-radius:50%;background:#e7f4ea;color:#15803d;display:grid;place-items:center;font-size:19px}
+ .m-title{flex:1 1 auto;min-width:0}
+ .m-title b{display:block;font-size:18px;line-height:1.2;font-weight:800;color:#0f172a}
+ .m-title small{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:12.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .m-title small::before{content:"";flex:0 0 7px;height:7px;border-radius:50%;background:#22c55e}
+ .m-title small.is-off::before{background:#f59e0b}
+ .m-ic{position:relative;flex:0 0 44px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;color:#334155;display:grid;place-items:center;font-size:18px;box-shadow:0 2px 10px rgba(15,23,42,.08);cursor:pointer}
+ .m-dot{position:absolute;top:8px;right:9px;width:9px;height:9px;border-radius:50%;background:#22c55e;border:2px solid #fff;box-sizing:content-box}
+ .m-dot[hidden]{display:none}
+ .m-search{display:none;align-items:center;gap:10px;height:50px;margin:14px 0 0;padding:0 16px;border-radius:16px;background:#e9edf3}
+ #appShell[data-active-view="dashboard"] .m-search{display:flex}
+ .m-search i{flex:0 0 auto;color:#64748b;font-size:17px}
+ #appShell .m-search input{flex:1 1 auto;min-width:0;height:100%;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;outline:0;font-size:16px;color:#0f172a}
+ #appShell .m-search input::placeholder{color:#7b8798}
+
+ /* ---- Judul ---- */
+ #appShell .view-heading{margin:8px 0 12px}
+ body.dash-light #appShell .view-heading h2{font-size:28px;font-weight:800}
+ body.dash-light #appShell .view-heading p.welcome-line{font-size:14px}
+
+ /* ---- Kartu ringkasan: geser ke samping ---- */
+ #appShell .dash-kpis{display:flex;gap:12px;margin:0 -14px 16px;padding:2px 14px 10px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:0 14px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+ #appShell .dash-kpis::-webkit-scrollbar{display:none}
+ #appShell .dk-card{flex:0 0 min(43vw,176px);flex-direction:column;align-items:flex-start;gap:8px;min-height:0;padding:14px;border-radius:18px;scroll-snap-align:start;box-shadow:0 4px 16px rgba(15,23,42,.07)}
+ #appShell .dk-card .dk-wm{display:none}
+ #appShell .dk-icon{width:38px;height:38px;font-size:16px;box-shadow:none}
+ #appShell .dk-body{width:100%}
+ #appShell .dk-title{font-size:12.5px;line-height:1.3;min-height:32px}
+ #appShell .dk-value{font-size:32px;margin-top:4px}
+ #appShell .dk-sub{font-size:11px;line-height:1.35;margin-top:2px}
+
+ /* ---- Status unit & notifikasi ---- */
+ #appShell .dash-row{grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:6px}
+ #appShell .dash-panel{padding:14px;border-radius:18px;box-shadow:0 4px 16px rgba(15,23,42,.06)}
+ #appShell .dp-head{gap:8px;padding-bottom:10px;margin-bottom:10px}
+ #appShell .dp-head h3{font-size:15px}
+ #appShell .dp-ico{font-size:15px}
+ #appShell .dp-link{font-size:12px}
+ #appShell .status-body{flex-wrap:nowrap;justify-content:flex-start;gap:14px;padding:0}
+ #appShell .dash-donut{flex:0 0 124px;width:124px;height:124px}
+ #appShell .donut-center b{font-size:28px}
+ #appShell .donut-center span{font-size:12px}
+ #appShell .dash-legend{flex:1 1 auto;min-width:0;width:auto;gap:0}
+ #appShell .dash-legend li{grid-template-columns:10px minmax(0,1fr) auto auto;column-gap:6px;font-size:12.5px;padding:5px 0}
+ #appShell .dash-legend i{width:10px;height:10px}
+ #appShell .dash-legend em{font-size:11px}
+ #appShell .dn-item{flex-wrap:nowrap;gap:10px;padding:10px 0}
+ #appShell .dn-ico{width:30px;height:30px;font-size:13px}
+ #appShell .dn-text{font-size:13px}
+ #appShell .dn-time{margin-left:0;font-size:11px}
+ #appShell .dn-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+ #appShell .dn-btn{flex-direction:column;gap:5px;min-height:62px;padding:8px 4px!important;font-size:11.5px!important;line-height:1.2;text-align:center;border-radius:12px!important}
+ #appShell .dn-btn i{font-size:16px}
+
+ /* ---- Menu Utama ---- */
+ #appMain .m-menu:not([hidden]){display:block;margin:6px 0 18px}
+ .m-menu-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}
+ .m-menu-head h3{margin:0;font-size:19px;font-weight:800;color:#0f172a}
+ #appMain .m-link{min-height:0;padding:4px 0;border:0;background:none;color:#15803d;font-size:13.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+ .m-link i{font-size:11px}
+ .m-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px}
+ #appMain .m-tile{min-height:0;padding:0;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;align-self:start;gap:7px;cursor:pointer;color:#0f172a}
+ .m-tile-ic{width:100%;max-width:74px;aspect-ratio:1;border-radius:20px;background:#e9f3ea;color:#15803d;display:grid;place-items:center;font-size:26px;box-shadow:inset 0 0 0 1px rgba(21,128,61,.08);transition:transform .12s ease,background .12s ease}
+ .m-tile:active .m-tile-ic{transform:scale(.94);background:#d9ecdc}
+ .m-tile-t{font-size:11.5px;line-height:1.25;font-weight:700;text-align:center;overflow-wrap:anywhere}
+
+ @media(max-width:380px){
+  #appShell .dash-donut{flex-basis:104px;width:104px;height:104px}
+  #appShell .status-body{gap:10px}
+  #appShell .donut-center b{font-size:22px}#appShell .donut-center span{font-size:10.5px}
+  #appShell .dash-legend li{font-size:12px;column-gap:5px}
+  #appShell .dash-legend em{display:none}
+  .m-grid{gap:12px 4px}.m-tile-t{font-size:11px}
+ }
+ /* ---- Tab bawah ---- */
+ #appShell .m-tabbar{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:1100;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid #e4e9f1;box-shadow:0 -6px 20px rgba(15,23,42,.06)}
+ .m-tabbar button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:0;border:0;background:none;color:#7b8798;font-size:11.5px;font-weight:600;cursor:pointer;min-height:48px}
+ .m-tab-pill{display:grid;place-items:center;width:56px;height:30px;border-radius:15px;font-size:18px;transition:background .15s ease}
+ .m-tabbar button.on{color:#15803d}
+ .m-tabbar button.on .m-tab-pill{background:#e3f1e6}
+ #appShell .app-content{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+ body.mobile-nav-lock #appShell .m-tabbar{display:none}
+
+ /* ---- Lembar bawah ---- */
+ #appShell .m-sheet-bd{display:block;position:fixed;inset:0;z-index:1300;background:rgba(2,6,23,.5);opacity:0;pointer-events:none;transition:opacity .2s ease}
+ #appShell .m-sheet{display:block;position:fixed;left:0;right:0;bottom:0;z-index:1310;max-height:80dvh;overflow-y:auto;padding:10px 16px calc(18px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0;background:#fff;box-shadow:0 -10px 40px rgba(2,6,23,.25);transform:translateY(105%);transition:transform .22s ease}
+ #appShell.m-sheet-open .m-sheet-bd{opacity:1;pointer-events:auto}
+ #appShell.m-sheet-open .m-sheet{transform:none}
+ .m-sheet-grip{width:42px;height:4px;border-radius:2px;background:#d3dae6;margin:0 auto 12px}
+ .m-sheet h3{margin:0 0 10px;font-size:18px;font-weight:800;color:#0f172a}
+ .m-sheet-body{display:grid;gap:8px}
+ .m-sheet-body button{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:52px;padding:10px 14px;border:1px solid #e4e9f1;border-radius:14px;background:#f8fafc;color:#0f172a;font-size:15px;font-weight:700;text-align:left;cursor:pointer}
+ .m-sheet-ic{width:34px;height:34px;border-radius:11px;background:#e9f3ea;color:#15803d;display:grid;place-items:center;font-size:15px;flex:0 0 34px}
+ .m-sheet-body button.m-danger .m-sheet-ic{background:#fdecec;color:#dc2626}
+ .m-sheet-tx{flex:1 1 auto;min-width:0}
+ .m-sheet-info{padding:2px 2px 6px;font-size:13px;color:#64748b;overflow-wrap:anywhere}
+}
+</style>
+<script>
+(function(){
+ var shell=document.getElementById('appShell');if(!shell)return;
+ var mq=window.matchMedia('(max-width:700px)');
+ function $(i){return document.getElementById(i)}
+ function go(view){var b=document.querySelector('#mainNavigation [data-view-target="'+view+'"]');if(b)b.click()}
+ function lock(on){document.body.classList.toggle('mobile-nav-lock',!!on)}
+ var sheet=$('mSheet'),body=$('mSheetBody'),title=$('mSheetTitle');
+ function closeSheet(){shell.classList.remove('m-sheet-open');lock(false)}
+ function openSheet(t,nodes){title.textContent=t;body.innerHTML='';nodes.forEach(function(n){body.appendChild(n)});shell.classList.add('m-sheet-open');lock(true)}
+ function mkBtn(icon,label,fn,cls){var b=document.createElement('button');b.type='button';if(cls)b.className=cls;b.innerHTML='<span class="m-sheet-ic"><i class="fa-solid fa-'+icon+'"></i></span><span class="m-sheet-tx"></span>';b.lastChild.textContent=label;b.addEventListener('click',fn);return b}
+ function openGroup(g){
+  var grp=document.querySelector('#mainNavigation [data-nav-group="'+g+'"]');if(!grp)return;
+  var head=grp.querySelector('.nav-group-toggle .nav-text'),nodes=[];
+  grp.querySelectorAll('.nav-group-items [data-view-target]').forEach(function(src){
+   var ic=src.querySelector('i'),icon=ic?(ic.className.match(/fa-(?!solid|regular)[a-z0-9-]+/)||['fa-circle'])[0].slice(3):'circle';
+   nodes.push(mkBtn(icon,(src.querySelector('.nav-text')||src).textContent.trim(),function(){closeSheet();go(src.dataset.viewTarget)}));
+  });
+  openSheet(head?head.textContent.trim():'Menu',nodes);
+ }
+ function openAllMenu(){closeSheet();$('mobileNavBtn').click()}
+ function openAccount(){
+  var info=document.createElement('div');info.className='m-sheet-info';info.textContent=($('userBadge')&&$('userBadge').textContent)||'';
+  openSheet('Akun',[info,mkBtn('layer-group','Semua menu',openAllMenu),mkBtn('right-from-bracket','Keluar',function(){closeSheet();var l=$('logoutBtn');if(l)l.click()},'m-danger')]);
+ }
+ function scrollTo(id){var el=$(id);if(el)setTimeout(function(){el.scrollIntoView({behavior:'smooth',block:'start'})},60)}
+
+ // Kisi menu
+ document.querySelectorAll('.m-tile').forEach(function(t){t.addEventListener('click',function(){
+  if(t.dataset.mGroup)return openGroup(t.dataset.mGroup);
+  if(t.dataset.mGap){go('dashboard');return scrollTo('pmGapPanel')}
+  if(t.dataset.mGo)go(t.dataset.mGo);
+ })});
+ $('mMenuAll').addEventListener('click',openAllMenu);
+ $('mMenuBtn').addEventListener('click',openAllMenu);
+ $('mBell').addEventListener('click',function(){go('dashboard');scrollTo('dashboardOverview')});
+ $('mSheetBd').addEventListener('click',closeSheet);
+ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet()});
+
+ // Tab bawah
+ document.querySelectorAll('#mTabbar [data-m-tab]').forEach(function(b){b.addEventListener('click',function(){
+  var t=b.dataset.mTab;if(t==='account')return openAccount();
+  closeSheet();go(t);window.scrollTo({top:0});
+ })});
+ function syncTabs(){var v=shell.dataset.activeView||'dashboard';document.querySelectorAll('#mTabbar [data-m-tab]').forEach(function(b){b.classList.toggle('on',b.dataset.mTab===v)})}
+ new MutationObserver(syncTabs).observe(shell,{attributes:true,attributeFilter:['data-active-view']});syncTabs();
+
+ // Pencarian unit -> Daftar Unit
+ $('mSearchForm').addEventListener('submit',function(e){
+  e.preventDefault();var q=$('mSearch').value.trim();go('units');
+  var inp=$('unitDirectorySearch');if(inp){inp.value=q;inp.dispatchEvent(new Event('input',{bubbles:true}))}
+  $('mSearch').blur();window.scrollTo({top:0});
+ });
+
+ // Status sinkronisasi & titik notifikasi
+ var sync=$('sync'),ms=$('mSync');
+ function mirrorSync(){if(!sync||!ms)return;var t=(sync.textContent||'').replace(/^[^A-Za-z0-9]+/,'').trim();ms.textContent=t||'Memuat…';ms.classList.toggle('is-off',/belum|lokal|offline|gagal|tidak|terputus|error/i.test(t))}
+ if(sync){new MutationObserver(mirrorSync).observe(sync,{childList:true,characterData:true,subtree:true,attributes:true});}mirrorSync();
+ var list=$('dashNotifList'),dot=$('mBellDot');
+ function mirrorBell(){if(dot&&list)dot.hidden=!list.querySelector('li')}
+ if(list){new MutationObserver(mirrorBell).observe(list,{childList:true});}mirrorBell();
+ var off=function(e){if(!e.matches)closeSheet()};
+ if(mq.addEventListener)mq.addEventListener('change',off);else if(mq.addListener)mq.addListener(off);
+})();
+</script>
 <script>
 (function(){
  var shell=document.getElementById('appShell'),btn=document.getElementById('mobileNavBtn'),bd=document.getElementById('mobileNavBackdrop'),nav=document.getElementById('mainNavigation');
