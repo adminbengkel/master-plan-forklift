@@ -900,11 +900,18 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
       <button type="button" class="pmgap-tab on" data-pmgap-tab="gap" role="tab" aria-selected="true">Selisih jadwal</button>
       <button type="button" class="pmgap-tab" data-pmgap-tab="svc" role="tab" aria-selected="false">Servis terdeteksi dari WO</button>
       <select id="pmGapFilter" class="pmgap-select" aria-label="Filter status"><option value="act">Perlu perhatian</option><option value="all">Semua status</option></select>
+      <select id="pmGapKind" class="pmgap-select" aria-label="Filter kategori unit"><option value="ALL">Semua kategori</option><option value="D">Forklift Diesel</option><option value="B">Forklift Baterai</option><option value="T">Traktor</option><option value="W">Wheel Loader</option></select>
     </div>
     <div class="pmgap-note" id="pmGapNote" role="status"></div>
     <div class="pmgap-chips" id="pmGapChips"></div>
     <div class="pmgap-wrap"><table class="pmgap-table" id="pmGapTable"></table></div>
     <div class="pmgap-more" id="pmGapMore"></div>
+  </section>
+
+  <section class="dash-panel snap-panel" id="snapPanel" data-view="dashboard" aria-label="Data untuk aplikasi HP">
+    <div class="dp-head"><i class="fa-solid fa-database dp-ico"></i><h3>Data Aplikasi HP</h3></div>
+    <p class="snap-info" id="snapInfo">Memeriksa status…</p>
+    <div class="snap-row"><button type="button" class="dn-btn" id="snapBtn"><i class="fa-solid fa-rotate"></i> Perbarui data HP sekarang</button><span class="snap-status" id="snapStatus" role="status"></span></div>
   </section>
 
   <div class="ud-head sch-head" data-view="schedule">
@@ -1265,7 +1272,7 @@ function banner(){
 }
 function showAuth(message=''){ document.body.classList.remove('app-open','dash-light'); $('authGate').hidden=false; $('appShell').hidden=true; $('authMsg').textContent=message; }
 function showApp(user,role){
- currentUser=user; currentRole=role; window.db=db; window.currentUser=user; window.currentRole=role; canWrite=['admin','technician'].includes(role); $('authGate').hidden=true; $('appShell').hidden=false; initWorkflowForms(); renderWorkflowLists();
+ currentUser=user; currentRole=role; window.db=db; window.currentUser=user; window.currentRole=role; canWrite=['admin','technician'].includes(role); $('authGate').hidden=true; $('appShell').hidden=false; initWorkflowForms(); renderWorkflowLists(); setTimeout(()=>{if(window.mbkSnapAuto)window.mbkSnapAuto()},5000);if(!window.__snapTimer)window.__snapTimer=setInterval(()=>{if(window.mbkSnapAuto)window.mbkSnapAuto()},2*36e5);
  const _roleLabel=({admin:'Admin',technician:'Teknisi',viewer:'Lihat saja',supervisor:'Supervisor',head_bengkel:'Kepala Bengkel',kepala_bengkel:'Kepala Bengkel'}[role]||role);
  $('userBadge').textContent=(user.email||user.uid)+' · '+_roleLabel;
  $('logoutBtn').title=$('userBadge').textContent;
@@ -2392,6 +2399,8 @@ function renderPmGap(upcoming){
  if(!svc.total){clear('Belum ada data WO aktual yang diimpor, sehingga jadwal PM belum dapat dicocokkan.');return null}
  const nf=v=>Number(v).toLocaleString('id-ID'),dt=ms=>new Date(ms).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
  const gap=pmGapCompute(upcoming,svc);
+ const kSel=($('pmGapKind')||{}).value||'ALL',kOf=u=>u.t==='T'||u.t==='B'||u.t==='W'?u.t:'D';
+ if(kSel!=='ALL'){gap.rows=gap.rows.filter(r=>kOf(r.unit)===kSel);const cc={missing:0,late:0,pending:0,soon:0,early:0,ok:0};gap.rows.forEach(r=>{if(cc[r.status]!==undefined)cc[r.status]++});gap.counts=cc}
  note.textContent='Data WO aktual: '+dt(svc.minMs)+' – '+dt(svc.maxMs)+' ('+nf(svc.total)+' WO selesai, '+nf(svc.all.length)+' terdeteksi servis). Servis dikenali dari kata servis/PM, penggantian oli, serta material oli dan filter pada deskripsi, task, dan material WO.'+(gap.unassessed?' '+nf(gap.unassessed)+' jadwal sebelum WO pertama tidak dinilai.':'');
  const LIMIT=10,E=escNotif,pill=(k,t)=>'<span class="pmgap-pill pg-'+k+'">'+E(t)+'</span>';
  const unitCell=u=>'<b>'+E(u.c)+'</b><small>'+E(unitKindOf(u)+(u.d?' · '+u.d:''))+'</small>';
@@ -2408,7 +2417,7 @@ function renderPmGap(upcoming){
    return '<tr><td class="c-unit" data-l="Unit">'+unitCell(r.unit)+'</td><td class="c-date" data-l="Jadwal PM">'+dt(r.rv)+'</td><td class="c-wo" data-l="WO servis">'+(r.svc?dt(r.svc.ms)+' · WO '+E(r.svc.woId):'—')+'</td><td class="c-diff" data-l="Selisih">'+selisih+'</td><td class="c-stat" data-l="Status">'+pill(r.status,PM_STATUS[r.status].t)+'</td><td class="c-why" data-l="Dasar deteksi">'+dasar+'</td></tr>';
   });
  }else{
-  const latest=[];svc.byUnit.forEach(a=>latest.push(a[a.length-1]));latest.sort((a,b)=>b.ms-a.ms);rows=latest;
+  const latest=[];svc.byUnit.forEach(a=>{const x=a[a.length-1];if(kSel==='ALL'||kOf(x.unit)===kSel)latest.push(x)});latest.sort((a,b)=>b.ms-a.ms);rows=latest;
   const kuat=latest.filter(x=>x.conf==='kuat').length;
   chips.innerHTML='<span class="pmgap-chip pg-ok"><b>'+nf(latest.length)+'</b> dari '+nf(DATA.length)+' unit punya servis terdeteksi</span><span class="pmgap-chip pg-ok"><b>'+nf(kuat)+'</b> keyakinan kuat</span><span class="pmgap-chip pg-soon"><b>'+nf(latest.length-kuat)+'</b> mungkin</span>';
   head=['Unit','Servis terakhir terdeteksi','No. WO','Dasar deteksi'];
@@ -2424,7 +2433,116 @@ document.addEventListener('click',e=>{
  if(e.target.closest('[data-pmgap-more]')){pmGapAll=!pmGapAll;renderDashboardNotifications()}
 });
 if($('pmGapFilter'))$('pmGapFilter').addEventListener('change',()=>{pmGapAll=false;renderDashboardNotifications()});
+if($('pmGapKind'))$('pmGapKind').addEventListener('change',()=>{pmGapAll=false;renderDashboardNotifications()});
 window.mbkRefreshDashboardPm=()=>{if(activeView==='dashboard')renderDashboardNotifications()};
+const SNAP={ver:1,autoHours:20,chunk:30,busy:false};
+function snapSay(msg,kind){const e=$('snapStatus');if(e){e.textContent=msg;e.dataset.kind=kind||''}}
+function snapHash(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)+'.'+s.length}
+function snapUnit(r){ // rincian jadwal satu unit, sama dengan tabel rincian di master
+ const dt=load(r),lj=lget(r),f0=new Date(r.f+'T00:00:00Z'),rows=[];
+ const chs=lj.ch.map(c=>({t:Date.parse(c.f+'T00:00:00Z'),l:+c.l})).filter(c=>c.t==c.t&&c.l>0).sort((a,b)=>a.t-b.t);
+ const rate=ms=>{let l=lj.base==r.l?(r.h||200)/r.i:lj.base;for(const c of chs){if(c.t<=ms)l=c.l}return l};
+ let cur=0,nm=+f0;
+ for(let k=0;k<r.n;k++){const d=+dt[k]||0;let n=0;
+  if(k==0){cur=+f0+d*864e5}else{n=stepDays(cur,rate,r.h||200);nm=nm+stepDays(nm,rate,r.h||200)*864e5;cur=cur+(n+d)*864e5}
+  rows.push({k,norm:new Date(nm),d,n,rv:new Date(cur),p:r.p+k})}
+ rows.forEach(x=>{const in27=x.rv.getUTCFullYear()==2027;x.m=in27?x.rv.getUTCMonth()+1:0;x.w=in27?Math.min(4,Math.floor((x.rv.getUTCDate()-1)/7)+1):0;x.j=r.t==='B'?100:jenis(x.p,r)});
+ getModeRows(r).filter(x=>x.testMode).forEach(x=>rows.unshift({...x,k:0,d:x.d||0,m:12,w:Math.min(4,Math.floor((x.rv.getUTCDate()-1)/7)+1),testMode:true}));
+ rows.sort((a,b)=>a.rv-b.rv);
+ const tot=dt.reduce((a,b)=>a+(+b||0),0)+Object.values(decLoad(r)).reduce((a,b)=>a+(+b||0),0);
+ const out=rows.map(x=>{
+  const hm=x.targetHM||(r.t==='T'?x.p*100:r.t==='W'?r.hm0+(x.p+1)*r.h:(x.k+1)*(r.h||200));
+  const iv=x.testMode?(Number(r.i)||'-')+' hari (proyeksi)':(x.k===0?'-':x.n+' hari');
+  return [x.k+1,fmt(x.rv),fmt(x.norm),x.j,hm,iv,x.d,x.w,x.testMode?1:0,x.m?1:0];
+ });
+ return {c:r.c,t:r.t,d:r.d||'',h:r.h||200,i:r.i||30,lb:+lj.base,ln:+(+rate(Date.now())).toFixed(2),tot,cnt:rows.length,r:out};
+}
+const snapIsoMs=ms=>new Date(ms).toISOString().slice(0,10);
+const snapTrim=(v,n)=>{v=String(v==null?'':v).replace(/\s+/g,' ').trim();return v.length>n?v.slice(0,n)+'…':v};
+function snapWaitWo(ms){
+ return new Promise(res=>{
+  if(window.mbkEnsureWoCloudSync)try{window.mbkEnsureWoCloudSync()}catch(e){}
+  const t0=Date.now(),tick=()=>{if(window.mbkWoStoreReady)return res(true);if(Date.now()-t0>ms)return res(false);setTimeout(tick,250)};tick();
+ });
+}
+function snapBuild(woReady){
+ const docs={},sorted=DATA.slice().sort((a,b)=>a.c.localeCompare(b.c,undefined,{numeric:true}));
+ const up=getUpcomingRows(),att=up.filter(x=>x.priority!=='normal');
+ const kinds={D:0,B:0,T:0,W:0};DATA.forEach(r=>{kinds[r.t==='B'||r.t==='T'||r.t==='W'?r.t:'D']++});
+ docs.dashboard=JSON.stringify({asOf:snapIsoMs(Date.now()),units:DATA.length,kinds,services:up.length,
+  attention:{count:att.length,critical:att.filter(x=>x.priority==='critical').length,high:att.filter(x=>x.priority==='high').length},
+  list:att.slice(0,40).map(x=>[x.r.c,x.r.t,x.r.d||'',fmt(x.rv),x.priority==='critical'?'c':'h',x.j])});
+ docs.units=JSON.stringify({rows:sorted.map(r=>[r.c,r.t,r.d||'',r.h||200,r.i||30,r.f||'',r.p])});
+ const nChunks=Math.ceil(sorted.length/SNAP.chunk);
+ for(let i=0;i<nChunks;i++)docs['sched_'+i]=JSON.stringify(sorted.slice(i*SNAP.chunk,(i+1)*SNAP.chunk).map(snapUnit));
+ docs.breakdown=JSON.stringify({rows:(typeof breakdownRows!=='undefined'?breakdownRows:[]).slice(0,100).map(x=>{
+  let dt=x.date||'';return {id:x.id,u:x.unitCode||'',d:x.unitDescription||'',t:x.unitType||'',date:dt,sev:x.severity||'',sym:snapTrim(x.symptom,300),act:snapTrim(x.action||x.repairAction,300),wo:x.woNumber||'',meter:x.meterAtEvent==null?'':x.meterAtEvent,cause:snapTrim(x.rootCause,200),st:x.status||''};
+ })});
+ const months=[];
+ if(woReady){
+  const n=new Date();
+  for(let k=0;k<3;k++){
+   const d=new Date(n.getFullYear(),n.getMonth()-k,1),m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),st=ratePeriodState(m);
+   const rows=collectMonthlyRateRows(m).map(x=>[x.unitCode,x.unitName,x.category,x.readingCount,x.firstHM,x.lastHM,x.firstDate,x.lastDate,x.days,x.rate==null?null:+x.rate.toFixed(3),x.status,x.availabilityRate==null?null:+x.availabilityRate.toFixed(3),x.availabilityStatus,+(+x.downtimeHours).toFixed(1),+(+x.downtimeDays).toFixed(2),+(+x.downtimePercent).toFixed(1),x.repairWoCount]);
+   docs['rate_'+m.replace('-','_')]=JSON.stringify({month:m,label:rateMonthLabel(m),state:st.label,rows});months.push(m);
+  }
+  const svc=pmServices();
+  if(svc.total){
+   const gap=pmGapCompute(up,svc);
+   docs.pmgap=JSON.stringify({counts:gap.counts,missingUnits:gap.missingUnits,unassessed:gap.unassessed,minDate:snapIsoMs(svc.minMs),maxDate:snapIsoMs(svc.maxMs),total:svc.total,detected:svc.all.length,
+    rows:gap.rows.slice(0,600).map(x=>[x.unit.c,x.unit.d||'',x.unit.t,snapIsoMs(x.rv),x.status,x.delta,x.days,x.svc?snapIsoMs(x.svc.ms):'',x.svc?x.svc.woId:'',x.svc?x.svc.conf:'',x.svc?x.svc.why.join('; '):'']),
+    det:svc.all.slice().sort((a,b)=>b.ms-a.ms).slice(0,300).map(e=>[e.code,snapIsoMs(e.ms),e.woId,e.conf,e.why.join('; '),e.withRepair?1:0])});
+  }
+ }
+ return {docs,months};
+}
+async function mbkPublishSnapshot(opts){
+ opts=opts||{};
+ if(SNAP.busy)return {ok:false,msg:'Pembaruan sedang berjalan.'};
+ if(!window.db||!currentUser||currentRole!=='admin'){snapSay('Hanya admin yang dapat memperbarui data HP.','err');return {ok:false}}
+ SNAP.busy=true;const btn=$('snapBtn');if(btn)btn.disabled=true;snapSay('Menyiapkan data…','busy');
+ try{
+  if(opts.delay)await new Promise(r=>setTimeout(r,opts.delay));
+  let woReady=await snapWaitWo(opts.waitMs||20000);
+  if(woReady&&!Object.keys((window.mbkGetWoStore?window.mbkGetWoStore():{records:{}}).records||{}).length)woReady=false;
+  const {docs,months}=snapBuild(woReady),now=Date.now(),ts=firebase.firestore.FieldValue.serverTimestamp();
+  const metaRef=db.collection('snapshots').doc('meta'),ps=await metaRef.get(),prev=ps.exists&&ps.data().docs?ps.data().docs:{};
+  const batch=db.batch(),metaDocs=Object.assign({},prev);let written=0;
+  Object.keys(docs).forEach(id=>{
+   const json=docs[id];if(json.length>900000)throw new Error('Dokumen '+id+' terlalu besar ('+json.length+' karakter).');
+   const h=snapHash(json);if(prev[id]&&prev[id].h===h)return;
+   metaDocs[id]={h,u:now,n:json.length};batch.set(db.collection('snapshots').doc(id),{json,updatedAt:ts});written++;
+  });
+  const prevMonths=ps.exists&&Array.isArray(ps.data().months)?ps.data().months:[];
+  const allMonths=[...new Set([...prevMonths,...months])].sort().reverse().slice(0,6);
+  batch.set(metaRef,{ver:SNAP.ver,chunk:SNAP.chunk,updatedAt:ts,updatedAtMs:now,by:currentUser.email||'',docs:metaDocs,schedChunks:Math.ceil(DATA.length/SNAP.chunk),months:allMonths,woReady:!!woReady,jobs:{K:KJ,T:TRACTOR_JOBS}});
+  await batch.commit();
+  const t=new Date(now).toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  snapShowInfo({updatedAtMs:now,by:currentUser.email||''});
+  snapSay('Data HP diperbarui '+t+' ('+written+' dokumen berubah dari '+Object.keys(docs).length+').'+(woReady?'':' Data WO belum termuat, bagian Selisih PM dan Laju Kerja tidak diubah.'),woReady?'ok':'warn');
+  return {ok:true,written};
+ }catch(e){
+  console.error('Terbitkan snapshot HP:',e);
+  snapSay('Gagal memperbarui data HP: '+(e&&e.code==='permission-denied'?'akses ditolak. Pasang aturan Firestore untuk koleksi snapshots (lihat panduan).':(e.message||e)),'err');
+  return {ok:false,msg:String(e&&e.message||e)};
+ }finally{SNAP.busy=false;if(btn)btn.disabled=false}
+}
+function snapShowInfo(m){
+ const e=$('snapInfo');if(!e)return;
+ if(!m||!m.updatedAtMs){e.textContent='Belum pernah diterbitkan. Data akan dibuat otomatis, atau tekan tombol di bawah.';return}
+ const t=new Date(m.updatedAtMs).toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+ e.textContent='Terakhir diperbarui: '+t+(m.by?' oleh '+m.by:'')+'. Aplikasi HP membaca data ini.';
+}
+async function mbkSnapAuto(){
+ document.body.classList.toggle('snap-admin',currentRole==='admin');
+ if(currentRole!=='admin'||!window.db)return;
+ try{
+  const m=await db.collection('snapshots').doc('meta').get(),d=m.exists?m.data():null;snapShowInfo(d);
+  if(!d||!d.updatedAtMs||Date.now()-d.updatedAtMs>SNAP.autoHours*36e5)await mbkPublishSnapshot({waitMs:60000});
+ }catch(e){snapSay(e&&e.code==='permission-denied'?'Akses ditolak: pasang aturan Firestore untuk koleksi snapshots (lihat panduan).':'Cek data HP gagal: '+(e.message||e),'err')}
+}
+window.mbkPublishSnapshot=mbkPublishSnapshot;window.mbkSnapAuto=mbkSnapAuto;
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#snapBtn'))mbkPublishSnapshot({})});
 const UD_PAGE_SIZE=8;let unitDirPages={};
 function unitKindOf(r){return r.t==='T'?'Traktor':r.t==='B'?'Forklift Baterai':r.t==='W'?'Wheel Loader':'Forklift Diesel'}
 function renderUnitDirectory(){
@@ -2836,7 +2954,7 @@ async function commit(){
   const shown=window.mbkWoStoreReady?Object.fromEntries(Object.entries(local.records).map(([k,v])=>[k,v.current])):pending.records;
   local.audit.unshift(audit);writeStore(local);pending=null;btn.disabled=true;
   $wo('woImportStatus').textContent='Impor berhasil disimpan ke Firebase. '+summaryHtml(shown);
-  renderSaved();alert('Impor berhasil. Data WO dan riwayat impor sudah tersimpan di Firebase.');
+  renderSaved();try{if(window.mbkPublishSnapshot&&window.currentRole==='admin')window.mbkPublishSnapshot({delay:3000,waitMs:30000})}catch(e){}alert('Impor berhasil. Data WO dan riwayat impor sudah tersimpan di Firebase.');
  }catch(err){
   console.error('Simpan impor WO ke Firebase:',err);btn.disabled=false;
   $wo('woImportStatus').textContent='Gagal menyimpan ke Firebase: '+(window.firestoreErrorText?window.firestoreErrorText(err):(err.message||String(err)))+'. Data belum dinyatakan tersimpan; periksa Firestore Rules untuk wo_import_records dan audit_logs.';
@@ -3287,7 +3405,7 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
 .dk-wm-blue{color:#2563eb}.dk-wm-green{color:#10a35a}.dk-wm-slate{color:#64748b}
 
 .dash-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch}
-#dashboardOverview{grid-column:1/-1}
+#dashboardOverview{display:none!important}
 .dp-sub{margin:-6px 0 14px;font-size:14px;color:#64748b}
 .dp-empty{margin:8px 0;font-size:14px;color:#64748b}
 .cond-legend{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:#475569}
@@ -3834,6 +3952,16 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
 .pmgap-tab.on{background:#1d4fd8;border-color:#1d4fd8;color:#fff}
 .pmgap-select{margin-left:auto;border:1px solid #dbe3f0;border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;background:#fff;color:#0f172a}
 .pmgap-select[hidden]{display:none}
+#pmGapKind{margin-left:0}
+#pmGapFilter,#pmGapKind{width:140px;flex:0 0 140px}
+@media(max-width:700px){#pmGapFilter,#pmGapKind{width:100%;flex:1 1 100%}}
+.snap-panel{display:none}
+body.snap-admin #appShell[data-active-view="dashboard"] .snap-panel:not([hidden]){display:block}
+.snap-info{margin:0 0 10px;font-size:13px;color:#475569}
+.snap-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.snap-status{font-size:12.5px;color:#475569}
+.snap-status[data-kind="err"]{color:#b91c1c}.snap-status[data-kind="ok"]{color:#15803d}.snap-status[data-kind="warn"]{color:#b45309}
+@media(max-width:700px){body.snap-admin .snap-panel{display:none!important}}
 .pmgap-note{font-size:12px;color:#64748b;margin:0 0 10px;line-height:1.5}
 .pmgap-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .pmgap-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;border:1px solid transparent}
