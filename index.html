@@ -856,6 +856,20 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
     <div class="dk-card"><span class="dk-icon dk-purple"><i class="fa-solid fa-circle-exclamation"></i></span><div class="dk-body"><div class="dk-title">Unit Requiring Attention</div><div class="dk-value" id="kpiUrgent">—</div><div class="dk-sub">Jadwal lewat atau jatuh tempo ≤ 7 hari</div></div><i class="fa-solid fa-triangle-exclamation dk-wm dk-wm-slate"></i></div>
   </div>
 
+  <section class="m-menu" data-view="dashboard" aria-label="Menu utama">
+    <div class="m-menu-head"><h3>Menu Utama</h3></div>
+    <div class="m-grid">
+      <button type="button" class="m-tile" data-m-group="master"><span class="m-tile-ic"><i class="fa-solid fa-database"></i></span><span class="m-tile-t">Master Data</span></button>
+      <button type="button" class="m-tile" data-m-gap="1"><span class="m-tile-ic"><i class="fa-solid fa-list-check"></i></span><span class="m-tile-t">Selisih PM</span></button>
+      <button type="button" class="m-tile" data-m-go="schedule"><span class="m-tile-ic"><i class="fa-solid fa-calendar-days"></i></span><span class="m-tile-t">Jadwal PM</span></button>
+      <button type="button" class="m-tile" data-m-go="breakdown"><span class="m-tile-ic"><i class="fa-solid fa-triangle-exclamation"></i></span><span class="m-tile-t">Data Breakdown</span></button>
+      <button type="button" class="m-tile" data-m-go="woAnalysis"><span class="m-tile-ic"><i class="fa-solid fa-file-lines"></i></span><span class="m-tile-t">Monitoring WO</span></button>
+      <button type="button" class="m-tile" data-m-go="rateAnalysis"><span class="m-tile-ic"><i class="fa-solid fa-chart-line"></i></span><span class="m-tile-t">Analisis Laju Kerja</span></button>
+      <button type="button" class="m-tile" data-m-group="approvals"><span class="m-tile-ic"><i class="fa-solid fa-clipboard-check"></i></span><span class="m-tile-t">Persetujuan &amp; Audit</span></button>
+      <button type="button" class="m-tile" data-m-group="operations"><span class="m-tile-ic"><i class="fa-solid fa-screwdriver-wrench"></i></span><span class="m-tile-t">Operasional Maintenance</span></button>
+    </div>
+  </section>
+
   <div class="dash-row" data-view="dashboard">
     <section class="dash-panel" id="pmCondPanel" aria-label="Kondisi PM per kategori">
       <div class="dp-head"><i class="fa-solid fa-calendar-check dp-ico"></i><h3>Kondisi PM per Kategori</h3></div>
@@ -878,20 +892,6 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
       </div>
     </section>
   </div>
-
-  <section class="m-menu" data-view="dashboard" aria-label="Menu utama">
-    <div class="m-menu-head"><h3>Menu Utama</h3></div>
-    <div class="m-grid">
-      <button type="button" class="m-tile" data-m-group="master"><span class="m-tile-ic"><i class="fa-solid fa-database"></i></span><span class="m-tile-t">Master Data</span></button>
-      <button type="button" class="m-tile" data-m-gap="1"><span class="m-tile-ic"><i class="fa-solid fa-list-check"></i></span><span class="m-tile-t">Selisih PM</span></button>
-      <button type="button" class="m-tile" data-m-go="schedule"><span class="m-tile-ic"><i class="fa-solid fa-calendar-days"></i></span><span class="m-tile-t">Jadwal PM</span></button>
-      <button type="button" class="m-tile" data-m-go="breakdown"><span class="m-tile-ic"><i class="fa-solid fa-triangle-exclamation"></i></span><span class="m-tile-t">Data Breakdown</span></button>
-      <button type="button" class="m-tile" data-m-go="woAnalysis"><span class="m-tile-ic"><i class="fa-solid fa-file-lines"></i></span><span class="m-tile-t">Monitoring WO</span></button>
-      <button type="button" class="m-tile" data-m-go="rateAnalysis"><span class="m-tile-ic"><i class="fa-solid fa-chart-line"></i></span><span class="m-tile-t">Analisis Laju Kerja</span></button>
-      <button type="button" class="m-tile" data-m-group="approvals"><span class="m-tile-ic"><i class="fa-solid fa-clipboard-check"></i></span><span class="m-tile-t">Persetujuan &amp; Audit</span></button>
-      <button type="button" class="m-tile" data-m-group="operations"><span class="m-tile-ic"><i class="fa-solid fa-screwdriver-wrench"></i></span><span class="m-tile-t">Operasional Maintenance</span></button>
-    </div>
-  </section>
 
   <section class="dash-panel pmgap-panel" id="pmGapPanel" data-view="dashboard" aria-label="Selisih jadwal PM dan WO aktual">
     <button type="button" class="m-back" id="mGapBack"><i class="fa-solid fa-chevron-left"></i> Kembali ke Beranda</button>
