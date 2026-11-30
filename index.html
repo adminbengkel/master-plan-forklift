@@ -857,12 +857,16 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
   </div>
 
   <div class="dash-row" data-view="dashboard">
-    <section class="dash-panel" id="unitStatusPanel" aria-label="Status unit">
-      <div class="dp-head"><i class="fa-solid fa-chart-column dp-ico"></i><h3>Status Units</h3></div>
-      <div class="status-body">
-        <div class="dash-donut"><svg id="unitDonut" viewBox="0 0 120 120" role="img" aria-label="Komposisi unit per kategori"></svg><div class="donut-center"><b id="unitDonutTotal">0</b><span>Unit</span></div></div>
-        <ul class="dash-legend" id="unitLegend"></ul>
-      </div>
+    <section class="dash-panel" id="pmCondPanel" aria-label="Kondisi PM per kategori">
+      <div class="dp-head"><i class="fa-solid fa-calendar-check dp-ico"></i><h3>Kondisi PM per Kategori</h3></div>
+      <p class="dp-sub">Jumlah unit menurut status jadwal servis</p>
+      <ul class="cond-legend"><li><i style="background:#ef4444"></i>Terlambat</li><li><i style="background:#f59e0b"></i>≤ 7 hari</li><li><i style="background:#22c55e"></i>Aman</li></ul>
+      <div id="pmCondBody"></div>
+    </section>
+    <section class="dash-panel" id="topProblemPanel" aria-label="Unit paling sering bermasalah">
+      <div class="dp-head"><i class="fa-solid fa-triangle-exclamation dp-ico"></i><h3>Top 5 Unit Sering Bermasalah</h3></div>
+      <p class="dp-sub" id="topProblemSub">WO perbaikan, 30 hari terakhir</p>
+      <div id="topProblemBody"><p class="dp-empty">Memuat data WO aktual…</p></div>
     </section>
     <section class="dash-panel" id="dashboardOverview" aria-label="Notifikasi penting">
       <div class="dp-head"><i class="fa-solid fa-bell dp-ico"></i><h3>Notifikasi &amp; Akses Cepat</h3><button type="button" class="dp-link" data-open-view="history">Lihat Semua <i class="fa-solid fa-arrow-right"></i></button></div>
@@ -2162,33 +2166,78 @@ var unitDonutRaf=0,unitDonutAnimating=false,urgentTarget=null;
 function urgentCountNow(){return getUpcomingRows().filter(x=>x.priority!=='normal').length}
 const UNIT_CATS=[{k:'D',label:'Forklift Diesel',color:'#2f6df6'},{k:'B',label:'Forklift Baterai',color:'#22c55e'},{k:'T',label:'Traktor',color:'#fb923c'},{k:'W',label:'Wheel Loader',color:'#8b5cf6'}];
 function unitDonutCounts(){const c={D:0,B:0,T:0,W:0};DATA.forEach(r=>{c[r.t==='B'?'B':r.t==='T'?'T':r.t==='W'?'W':'D']++});return c}
+function pmCondCompute(rows){
+ const rank=new Map();
+ rows.forEach(x=>{const k=x.priority==='critical'?2:x.priority==='high'?1:0;if(k>(rank.get(x.r.c)||0))rank.set(x.r.c,k)});
+ const out={D:{late:0,soon:0,safe:0,total:0},B:{late:0,soon:0,safe:0,total:0},T:{late:0,soon:0,safe:0,total:0},W:{late:0,soon:0,safe:0,total:0}};
+ DATA.forEach(r=>{const o=out[r.t==='B'?'B':r.t==='T'?'T':r.t==='W'?'W':'D'],k=rank.get(r.c)||0;o.total++;if(k===2)o.late++;else if(k===1)o.soon++;else o.safe++});
+ return out;
+}
+var pmCond=null;
+function paintPmCond(q){
+ const host=$('pmCondBody');if(!host||!pmCond)return;
+ const nf=n=>Math.round(n*q).toLocaleString('id-ID');
+ host.innerHTML=UNIT_CATS.map(cat=>{
+  const o=pmCond[cat.k],tot=o.total||1;
+  const seg=(n,col)=>{if(!n)return '';const w=n/tot*100*q;return '<b style="width:'+w.toFixed(2)+'%;background:'+col+'">'+(w>=9?nf(n):'')+'</b>'};
+  return '<div class="cond-row"><div class="cond-head">'+cat.label+'<span>'+nf(o.total)+' unit</span></div>'
+   +'<div class="cond-bar" role="img" aria-label="'+cat.label+': '+o.late+' terlambat, '+o.soon+' jatuh tempo dalam 7 hari, '+o.safe+' aman">'
+   +seg(o.late,'#ef4444')+seg(o.soon,'#f59e0b')+seg(o.safe,'#22c55e')+'</div></div>';
+ }).join('');
+}
 function paintUnitDonut(p){
- const counts=unitDonutCounts(),total=DATA.length,R=47,C=2*Math.PI*R,svg=$('unitDonut'),q=Math.min(p,1);
- if(!svg)return;
- let cum=0,seg='';
- UNIT_CATS.forEach(cat=>{
-  const f=total?counts[cat.k]/total:0;
-  const shown=Math.max(0,Math.min(f,p-cum));
-  if(shown>0)seg+='<circle cx="60" cy="60" r="'+R+'" fill="none" stroke="'+cat.color+'" stroke-width="24" stroke-dasharray="'+(shown*C).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-cum*C).toFixed(2)+'" transform="rotate(-90 60 60)"><title>'+cat.label+': '+counts[cat.k]+' unit</title></circle>';
-  cum+=f;
- });
- svg.innerHTML='<circle cx="60" cy="60" r="'+R+'" fill="none" stroke="#e8edf6" stroke-width="24"/>'+seg;
- const tot=Math.round(total*q).toLocaleString('id-ID');
- $('kpiUnits').textContent=tot;
+ const total=DATA.length,q=Math.min(p,1);
+ $('kpiUnits').textContent=Math.round(total*q).toLocaleString('id-ID');
  const sv=$('kpiServices');if(sv)sv.textContent=Math.round(servicesTotal*q).toLocaleString('id-ID');
  const ug=$('kpiUrgent');if(ug&&urgentTarget!==null)ug.textContent=Math.round(urgentTarget*q).toLocaleString('id-ID');
- const ct=$('unitDonutTotal');if(ct)ct.textContent=tot;
- const lg=$('unitLegend');
- if(lg)lg.innerHTML=UNIT_CATS.map(cat=>{const pc=total?counts[cat.k]/total*100*q:0;return '<li><i style="background:'+cat.color+'"></i><span class="lg-name">'+cat.label+' :</span><b>'+Math.round(counts[cat.k]*q).toLocaleString('id-ID')+'</b><em>('+pc.toFixed(1).replace('.',',')+'%)</em></li>'}).join('');
+ paintPmCond(q);
 }
 function renderUnitDonut(animate){
  cancelAnimationFrame(unitDonutRaf);
  const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
- try{urgentTarget=urgentCountNow()}catch(e){urgentTarget=null}
+ try{const rows=getUpcomingRows();urgentTarget=rows.filter(x=>x.priority!=='normal').length;pmCond=pmCondCompute(rows)}catch(e){urgentTarget=null;pmCond=null;console.warn('Kondisi PM:',e)}
  if(!animate||reduce){unitDonutAnimating=false;paintUnitDonut(1);return}
  unitDonutAnimating=true;const t0=performance.now(),dur=1400;
  const step=now=>{const t=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-t,3);paintUnitDonut(e);if(t<1)unitDonutRaf=requestAnimationFrame(step);else unitDonutAnimating=false};
  paintUnitDonut(0);unitDonutRaf=requestAnimationFrame(step);
+}
+// ===== Top 5 unit paling sering bermasalah (WO perbaikan, 30 hari terakhir data WO) =====
+var topProblemCache={ver:-1,data:null};
+function woFinishMs(cur){
+ const raw=String(cur&&cur.fields&&cur.fields.actualorderfinish||'').trim();if(!raw)return 0;
+ const year=rateReportYearForRecord(cur);
+ const v=(year&&/^\d{1,2}\s+[A-Za-z]+\s+\d{1,2}:\d{2}/i.test(raw))?raw.replace(/^(\d{1,2}\s+[A-Za-z]+)/i,'$1 '+year):raw;
+ const d=parseRateDateTime(v);return d?d.getTime():0;
+}
+function topProblemCompute(){
+ const ver=window.mbkWoStoreVersion||0;
+ if(topProblemCache.ver===ver&&topProblemCache.data)return topProblemCache.data;
+ const store=window.mbkGetWoStore?window.mbkGetWoStore():{records:{}},unitCache=new Map(),list=[];
+ Object.values(store.records||{}).forEach(rec=>{
+  const cur=rec&&rec.current;if(!cur||!rateWoIsRepair(cur))return;
+  const ms=woFinishMs(cur);if(!ms)return;
+  const code=String(cur.equipmentCode||'');
+  let u=unitCache.get(code);if(u===undefined){u=rateUnitForRecord(cur)||null;unitCache.set(code,u)}
+  if(u)list.push({ms,u});
+ });
+ let data={top:[],start:0,end:0};
+ const limit=Date.now()+864e5,valid=list.filter(x=>x.ms<=limit);
+ if(valid.length){
+  const end=valid.reduce((m,x)=>x.ms>m?x.ms:m,0),start=end-30*864e5,counts=new Map();
+  valid.forEach(x=>{if(x.ms<start)return;const c=counts.get(x.u.c)||{u:x.u,n:0};c.n++;counts.set(x.u.c,c)});
+  data={top:[...counts.values()].sort((a,b)=>b.n-a.n||a.u.c.localeCompare(b.u.c,undefined,{numeric:true})).slice(0,5),start,end};
+ }
+ topProblemCache={ver,data};return data;
+}
+function renderTopProblem(){
+ const body=$('topProblemBody'),sub=$('topProblemSub');if(!body)return;
+ if(!window.mbkWoStoreReady){if(window.mbkEnsureWoCloudSync)window.mbkEnsureWoCloudSync();body.innerHTML='<p class="dp-empty">Memuat data WO aktual dari Firebase…</p>';return}
+ const d=topProblemCompute();
+ if(!d.top.length){if(sub)sub.textContent='WO perbaikan, 30 hari terakhir';body.innerHTML='<p class="dp-empty">Belum ada WO perbaikan yang terbaca pada 30 hari terakhir data WO.</p>';return}
+ const fd=(ms,y)=>new Date(ms).toLocaleDateString('id-ID',y?{day:'numeric',month:'short',year:'numeric'}:{day:'numeric',month:'short'});
+ if(sub)sub.textContent='WO perbaikan, '+fd(d.start,false)+' – '+fd(d.end,true);
+ const max=d.top[0].n,kind=t=>(UNIT_CATS.find(c=>c.k===(t==='B'?'B':t==='T'?'T':t==='W'?'W':'D'))||{}).label||'';
+ body.innerHTML=d.top.map((x,i)=>'<div class="top-row"><span class="top-rank'+(i===0?' r1':'')+'">'+(i+1)+'</span><span class="top-name">'+escNotif(x.u.c)+'<small>'+escNotif(kind(x.u.t))+'</small></span><span class="top-track"><b style="width:'+Math.max(6,Math.round(x.n/max*100))+'%"></b></span><span class="top-val">'+x.n.toLocaleString('id-ID')+' WO</span></div>').join('');
 }
 /* Jam aktual di bar atas */
 function tickClock(){
@@ -2217,6 +2266,7 @@ function renderDashboardNotifications(){
  const upcoming=typeof getUpcomingRows==='function'?getUpcomingRows():[];
  const urgent=upcoming.filter(x=>x.priority!=='normal').length;
  let pmGap=null;try{pmGap=renderPmGap(upcoming)}catch(e){console.warn('Panel selisih jadwal PM:',e)}
+ try{renderTopProblem()}catch(e){console.warn('Panel Top 5 unit:',e)}
  const pend=rescheduleRows.filter(x=>x.status==='pending');
  if($('dashboardUrgentCount'))$('dashboardUrgentCount').textContent=urgent.toLocaleString('id-ID');
  if($('dashboardPendingCount'))$('dashboardPendingCount').textContent=pend.length.toLocaleString('id-ID');
@@ -3236,24 +3286,33 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
 .dk-wm{position:absolute;right:14px;bottom:12px;font-size:64px;opacity:.07;pointer-events:none}
 .dk-wm-blue{color:#2563eb}.dk-wm-green{color:#10a35a}.dk-wm-slate{color:#64748b}
 
-.dash-row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:stretch}
+.dash-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch}
+#dashboardOverview{grid-column:1/-1}
+.dp-sub{margin:-6px 0 14px;font-size:14px;color:#64748b}
+.dp-empty{margin:8px 0;font-size:14px;color:#64748b}
+.cond-legend{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13.5px;color:#475569}
+.cond-legend li{display:inline-flex;align-items:center;gap:6px}
+.cond-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.cond-row{margin:0 0 16px}
+.cond-row:last-child{margin-bottom:0}
+.cond-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 6px;font-size:16px;font-weight:700;color:#111827}
+.cond-head span{font-size:14px;font-weight:600;color:#64748b;font-variant-numeric:tabular-nums}
+.cond-bar{display:flex;height:26px;border-radius:8px;overflow:hidden;background:#eef2f7}
+.cond-bar b{display:flex;align-items:center;justify-content:center;height:100%;color:#fff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;overflow:hidden;white-space:nowrap}
+.top-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #edf1f8;font-size:15px;color:#111827}
+.top-row:first-child{border-top:0;padding-top:2px}
+.top-rank{flex:0 0 26px;height:26px;border-radius:50%;background:#eef2f7;color:#475569;font-size:13px;font-weight:700;display:grid;place-items:center}
+.top-rank.r1{background:#fee2e2;color:#b91c1c}
+.top-name{flex:0 0 auto;min-width:120px;font-weight:700}
+.top-name small{display:block;font-size:12.5px;font-weight:500;color:#64748b}
+.top-track{flex:1 1 auto;height:10px;border-radius:5px;background:#eef2f7;overflow:hidden}
+.top-track b{display:block;height:100%;border-radius:5px;background:#f59e0b}
+.top-val{flex:0 0 auto;min-width:52px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
 .dash-panel{background:#fff;border:1px solid #edf1f8;border-radius:20px;padding:22px 26px;box-shadow:0 10px 30px rgba(30,58,138,.08);min-width:0}
 .dp-head{display:flex;align-items:center;gap:12px;border-bottom:1px solid #e8edf6;padding-bottom:14px;margin-bottom:16px}
 .dp-head h3{margin:0;font-size:22px;font-weight:700;color:#111827;flex:1}
 .dp-ico{color:#2563eb;font-size:22px}
 .dp-link{background:none!important;border:0!important;color:#2563eb!important;font-size:15px;font-weight:700;cursor:pointer;padding:0!important;box-shadow:none!important;display:inline-flex;align-items:center;gap:6px}
-.status-body{display:flex;align-items:center;justify-content:space-around;gap:26px;flex-wrap:wrap;padding:6px 0 4px}
-.dash-donut{position:relative;flex:0 0 230px;width:230px;height:230px}
-.dash-donut svg{width:100%;height:100%;display:block;overflow:visible}
-.donut-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
-.donut-center b{font-size:44px;line-height:1;font-weight:800;color:#0b1220;font-variant-numeric:tabular-nums}
-.donut-center span{font-size:19px;font-weight:700;color:#111827;margin-top:2px}
-.dash-legend{list-style:none;margin:0;padding:0;display:grid;gap:4px;min-width:260px}
-.dash-legend li{display:grid;grid-template-columns:16px minmax(120px,auto) 46px auto;column-gap:12px;align-items:center;font-size:17px;color:#111827;padding:9px 0}
-.dash-legend i{width:16px;height:16px;border-radius:50%}
-.dash-legend .lg-name{font-weight:600}
-.dash-legend b{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
-.dash-legend em{font-style:normal;color:#374151;font-variant-numeric:tabular-nums}
 
 .dn-list{list-style:none;margin:0;padding:0}
 .dn-item{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid #eef1f7}
@@ -3284,10 +3343,6 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  .dk-card{min-height:0}
  .dash-panel{padding:18px}
  .dn-actions{grid-template-columns:1fr}
- .status-body{justify-content:center}
- .dash-donut{flex:none;width:200px;height:200px}
- .dash-legend{min-width:0;width:100%}
- .dash-legend li{font-size:15px}
  .dn-item{flex-wrap:wrap}.dn-time{margin-left:54px}
  body.dash-light .top-clock{font-size:13px}
  body.dash-light #appShell .app-header{gap:8px}
@@ -3944,19 +3999,24 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
 
  /* ---- Status unit & notifikasi ---- */
  #appShell .dash-row{grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:6px}
+ #appShell .dp-sub{margin:-2px 0 8px;font-size:12px}
+ #appShell .cond-legend{gap:4px 12px;font-size:11.5px;margin-bottom:10px}
+ #appShell .cond-row{margin-bottom:11px}
+ #appShell .cond-head{font-size:13.5px;margin-bottom:4px}
+ #appShell .cond-head span{font-size:12px}
+ #appShell .cond-bar{height:20px;border-radius:6px}
+ #appShell .cond-bar b{font-size:11px}
+ #appShell .top-row{gap:9px;padding:8px 0;font-size:13px}
+ #appShell .top-rank{flex-basis:22px;height:22px;font-size:11.5px}
+ #appShell .top-name{min-width:84px}
+ #appShell .top-name small{font-size:11px}
+ #appShell .top-track{height:8px}
+ #appShell .top-val{min-width:44px;font-size:13px}
  #appShell .dash-panel{padding:14px;border-radius:18px;box-shadow:0 4px 16px rgba(15,23,42,.06)}
  #appShell .dp-head{gap:8px;padding-bottom:10px;margin-bottom:10px}
  #appShell .dp-head h3{font-size:15px}
  #appShell .dp-ico{font-size:15px}
  #appShell .dp-link{font-size:12px}
- #appShell .status-body{flex-wrap:nowrap;justify-content:flex-start;gap:14px;padding:0}
- #appShell .dash-donut{flex:0 0 124px;width:124px;height:124px}
- #appShell .donut-center b{font-size:28px}
- #appShell .donut-center span{font-size:12px}
- #appShell .dash-legend{flex:1 1 auto;min-width:0;width:auto;gap:0}
- #appShell .dash-legend li{grid-template-columns:10px minmax(0,1fr) auto auto;column-gap:6px;font-size:12.5px;padding:5px 0}
- #appShell .dash-legend i{width:10px;height:10px}
- #appShell .dash-legend em{font-size:11px}
  #appShell .dn-item{flex-wrap:nowrap;gap:10px;padding:10px 0}
  #appShell .dn-ico{width:30px;height:30px;font-size:13px}
  #appShell .dn-text{font-size:13px}
@@ -3978,11 +4038,6 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  .m-tile-t{font-size:11.5px;line-height:1.25;font-weight:700;text-align:center;overflow-wrap:anywhere}
 
  @media(max-width:380px){
-  #appShell .dash-donut{flex-basis:104px;width:104px;height:104px}
-  #appShell .status-body{gap:10px}
-  #appShell .donut-center b{font-size:22px}#appShell .donut-center span{font-size:10.5px}
-  #appShell .dash-legend li{font-size:12px;column-gap:5px}
-  #appShell .dash-legend em{display:none}
   .m-grid{gap:12px 4px}.m-tile-t{font-size:11px}
  }
  /* ---- Tab bawah ---- */
