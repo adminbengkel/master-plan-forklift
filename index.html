@@ -842,7 +842,6 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
           <span class="m-logo"><i class="fa-solid fa-screwdriver-wrench"></i></span>
           <div class="m-title"><b>Bengkel MBK</b><small id="mSync">Memuat…</small></div>
           <button type="button" class="m-ic" id="mBell" aria-label="Buka notifikasi"><i class="fa-solid fa-bell"></i><span class="m-dot" id="mBellDot" hidden></span></button>
-          <button type="button" class="m-ic" id="mMenuBtn" aria-label="Semua menu"><i class="fa-solid fa-sliders"></i></button>
         </div>
         <form class="m-search" id="mSearchForm" role="search"><i class="fa-solid fa-magnifying-glass"></i><input id="mSearch" type="search" placeholder="Cari unit (kode atau departemen)" aria-label="Cari unit" autocomplete="off" enterkeyhint="search"></form>
       </div>
@@ -877,7 +876,7 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
   </div>
 
   <section class="m-menu" data-view="dashboard" aria-label="Menu utama">
-    <div class="m-menu-head"><h3>Menu Utama</h3><button type="button" class="m-link" id="mMenuAll">Lihat semua <i class="fa-solid fa-chevron-right"></i></button></div>
+    <div class="m-menu-head"><h3>Menu Utama</h3></div>
     <div class="m-grid">
       <button type="button" class="m-tile" data-m-group="master"><span class="m-tile-ic"><i class="fa-solid fa-database"></i></span><span class="m-tile-t">Master Data</span></button>
       <button type="button" class="m-tile" data-m-gap="1"><span class="m-tile-ic"><i class="fa-solid fa-list-check"></i></span><span class="m-tile-t">Selisih PM</span></button>
@@ -1422,7 +1421,7 @@ function renderUpcomingTable(){
  else if(cat==='W')rows=rows.filter(x=>x.r.t==='W');
  if(dateFilter)rows=rows.filter(x=>fmt(x.rv)===dateFilter);
  $('upcomingCount').textContent=rows.length.toLocaleString('id-ID')+' jadwal';
- $('kpiUrgent').textContent=getUpcomingRows().filter(x=>x.priority!=='normal').length.toLocaleString('id-ID');
+ if(!unitDonutAnimating)$('kpiUrgent').textContent=getUpcomingRows().filter(x=>x.priority!=='normal').length.toLocaleString('id-ID');
  if(!rows.length){card.hidden=true;empty.hidden=false;$('overviewTable').innerHTML='';$('upcomingPagination').innerHTML='';return;}
  const pages=Math.max(1,Math.ceil(rows.length/UPCOMING_PAGE_SIZE));upcomingPage=Math.min(Math.max(1,upcomingPage),pages);
  const first=(upcomingPage-1)*UPCOMING_PAGE_SIZE,shown=rows.slice(first,first+UPCOMING_PAGE_SIZE);
@@ -2159,7 +2158,8 @@ if(toggleSimulatorBtn)toggleSimulatorBtn.addEventListener('click',()=>{
  toggleSimulatorBtn.innerHTML=collapsed?'<i class="fa-solid fa-sliders"></i><span>Tampilkan</span><i class="fa-solid fa-chevron-down simulator-chevron"></i>':'<i class="fa-solid fa-sliders"></i><span>Sembunyikan</span><i class="fa-solid fa-chevron-down simulator-chevron"></i>';
 });
 document.querySelectorAll('[data-open-view]').forEach(b=>b.addEventListener('click',()=>setActiveView(b.dataset.openView)));
-var unitDonutRaf=0,unitDonutAnimating=false;
+var unitDonutRaf=0,unitDonutAnimating=false,urgentTarget=null;
+function urgentCountNow(){return getUpcomingRows().filter(x=>x.priority!=='normal').length}
 const UNIT_CATS=[{k:'D',label:'Forklift Diesel',color:'#2f6df6'},{k:'B',label:'Forklift Baterai',color:'#22c55e'},{k:'T',label:'Traktor',color:'#fb923c'},{k:'W',label:'Wheel Loader',color:'#8b5cf6'}];
 function unitDonutCounts(){const c={D:0,B:0,T:0,W:0};DATA.forEach(r=>{c[r.t==='B'?'B':r.t==='T'?'T':r.t==='W'?'W':'D']++});return c}
 function paintUnitDonut(p){
@@ -2176,6 +2176,7 @@ function paintUnitDonut(p){
  const tot=Math.round(total*q).toLocaleString('id-ID');
  $('kpiUnits').textContent=tot;
  const sv=$('kpiServices');if(sv)sv.textContent=Math.round(servicesTotal*q).toLocaleString('id-ID');
+ const ug=$('kpiUrgent');if(ug&&urgentTarget!==null)ug.textContent=Math.round(urgentTarget*q).toLocaleString('id-ID');
  const ct=$('unitDonutTotal');if(ct)ct.textContent=tot;
  const lg=$('unitLegend');
  if(lg)lg.innerHTML=UNIT_CATS.map(cat=>{const pc=total?counts[cat.k]/total*100*q:0;return '<li><i style="background:'+cat.color+'"></i><span class="lg-name">'+cat.label+' :</span><b>'+Math.round(counts[cat.k]*q).toLocaleString('id-ID')+'</b><em>('+pc.toFixed(1).replace('.',',')+'%)</em></li>'}).join('');
@@ -2183,6 +2184,7 @@ function paintUnitDonut(p){
 function renderUnitDonut(animate){
  cancelAnimationFrame(unitDonutRaf);
  const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ try{urgentTarget=urgentCountNow()}catch(e){urgentTarget=null}
  if(!animate||reduce){unitDonutAnimating=false;paintUnitDonut(1);return}
  unitDonutAnimating=true;const t0=performance.now(),dur=1400;
  const step=now=>{const t=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-t,3);paintUnitDonut(e);if(t<1)unitDonutRaf=requestAnimationFrame(step);else unitDonutAnimating=false};
@@ -3905,8 +3907,8 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
  .m-row{display:flex;align-items:center;gap:10px}
  .m-logo{flex:0 0 42px;width:42px;height:42px;border-radius:50%;background:#e7f4ea;color:#15803d;display:grid;place-items:center;font-size:19px}
  .m-title{flex:1 1 auto;min-width:0}
- .m-title b{display:block;font-size:18px;line-height:1.2;font-weight:800;color:#0f172a}
- .m-title small{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:12.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .m-title b{display:block;font-size:15px;line-height:1.2;font-weight:800;color:#0f172a}
+ .m-title small{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .m-title small::before{content:"";flex:0 0 7px;height:7px;border-radius:50%;background:#22c55e}
  .m-title small.is-off::before{background:#f59e0b}
  .m-ic{position:relative;flex:0 0 44px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#fff;color:#334155;display:grid;place-items:center;font-size:18px;box-shadow:0 2px 10px rgba(15,23,42,.08);cursor:pointer}
@@ -4100,9 +4102,7 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
   if(t.dataset.mGap){go('dashboard');shell.classList.add('m-gapmode');return window.scrollTo({top:0})}
   if(t.dataset.mGo)go(t.dataset.mGo);
  })});
- $('mMenuAll').addEventListener('click',openAllMenu);
- $('mMenuBtn').addEventListener('click',openAllMenu);
- var nv=$('mainNavigation');if(nv)nv.addEventListener('click',function(e){if(e.target.closest('[data-view-target="dashboard"]'))shell.classList.remove('m-gapmode')});
+   var nv=$('mainNavigation');if(nv)nv.addEventListener('click',function(e){if(e.target.closest('[data-view-target="dashboard"]'))shell.classList.remove('m-gapmode')});
  $('mGapBack').addEventListener('click',function(){shell.classList.remove('m-gapmode');window.scrollTo({top:0})});
  $('mSheetBd').addEventListener('click',closeSheet);
  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet()});
