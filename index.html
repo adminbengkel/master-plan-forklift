@@ -899,8 +899,10 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
     <div class="pmgap-tabs" role="tablist">
       <button type="button" class="pmgap-tab on" data-pmgap-tab="gap" role="tab" aria-selected="true">Selisih jadwal</button>
       <button type="button" class="pmgap-tab" data-pmgap-tab="svc" role="tab" aria-selected="false">Servis terdeteksi dari WO</button>
-      <select id="pmGapFilter" class="pmgap-select" aria-label="Filter status"><option value="act">Perlu perhatian</option><option value="all">Semua status</option></select>
+      <select id="pmGapFilter" class="pmgap-select" aria-label="Filter status"><option value="act">Perlu perhatian</option><option value="all">Semua status</option><option value="missing">Belum ada WO servis</option><option value="late">Terlambat</option><option value="pending">Menunggu data WO</option><option value="soon">Mendekati jadwal</option><option value="early">Lebih awal</option><option value="ok">Sesuai jadwal</option></select>
       <select id="pmGapKind" class="pmgap-select" aria-label="Filter kategori unit"><option value="ALL">Semua kategori</option><option value="D">Forklift Diesel</option><option value="B">Forklift Baterai</option><option value="T">Traktor</option><option value="W">Wheel Loader</option></select>
+      <label class="pmgap-date" title="Dari tanggal jadwal"><span>Dari</span><input type="date" id="pmGapFrom" aria-label="Dari tanggal"></label>
+      <label class="pmgap-date" title="Sampai tanggal jadwal"><span>Sampai</span><input type="date" id="pmGapTo" aria-label="Sampai tanggal"></label>
     </div>
     <div class="pmgap-note" id="pmGapNote" role="status"></div>
     <div class="pmgap-chips" id="pmGapChips"></div>
@@ -2400,7 +2402,8 @@ function renderPmGap(upcoming){
  const nf=v=>Number(v).toLocaleString('id-ID'),dt=ms=>new Date(ms).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
  const gap=pmGapCompute(upcoming,svc);
  const kSel=($('pmGapKind')||{}).value||'ALL',kOf=u=>u.t==='T'||u.t==='B'||u.t==='W'?u.t:'D';
- if(kSel!=='ALL'){gap.rows=gap.rows.filter(r=>kOf(r.unit)===kSel);const cc={missing:0,late:0,pending:0,soon:0,early:0,ok:0};gap.rows.forEach(r=>{if(cc[r.status]!==undefined)cc[r.status]++});gap.counts=cc}
+ const dFrom=($('pmGapFrom')||{}).value,dTo=($('pmGapTo')||{}).value,fMs=dFrom?Date.parse(dFrom+'T00:00:00Z'):null,tMs=dTo?Date.parse(dTo+'T00:00:00Z')+864e5-1:null,inRange=ms=>(fMs===null||ms>=fMs)&&(tMs===null||ms<=tMs);
+ if(kSel!=='ALL'||fMs!==null||tMs!==null){gap.rows=gap.rows.filter(r=>(kSel==='ALL'||kOf(r.unit)===kSel)&&inRange(r.rv));const cc={missing:0,late:0,pending:0,soon:0,early:0,ok:0};gap.rows.forEach(r=>{if(cc[r.status]!==undefined)cc[r.status]++});gap.counts=cc}
  note.textContent='Data WO aktual: '+dt(svc.minMs)+' – '+dt(svc.maxMs)+' ('+nf(svc.total)+' WO selesai, '+nf(svc.all.length)+' terdeteksi servis). Servis dikenali dari kata servis/PM, penggantian oli, serta material oli dan filter pada deskripsi, task, dan material WO.'+(gap.unassessed?' '+nf(gap.unassessed)+' jadwal sebelum WO pertama tidak dinilai.':'');
  const LIMIT=10,E=escNotif,pill=(k,t)=>'<span class="pmgap-pill pg-'+k+'">'+E(t)+'</span>';
  const unitCell=u=>'<b>'+E(u.c)+'</b><small>'+E(unitKindOf(u)+(u.d?' · '+u.d:''))+'</small>';
@@ -2408,8 +2411,8 @@ function renderPmGap(upcoming){
  let rows,head,body;
  if(pmGapTab==='gap'){
   const c=gap.counts;
-  chips.innerHTML=['missing','late','pending','soon','early','ok'].map(k=>'<span class="pmgap-chip pg-'+k+'"><b>'+nf(c[k])+'</b> '+E(PM_STATUS[k].t)+'</span>').join('');
-  rows=gap.rows;if(filter.value==='act')rows=rows.filter(r=>['missing','late','pending','soon'].includes(r.status));
+  chips.innerHTML=['missing','late','pending','soon','early','ok'].map(k=>'<span class="pmgap-chip pg-'+k+'" data-pmgap-st="'+k+'" role="button" tabindex="0" style="cursor:pointer'+(filter.value===k?';outline:2px solid #2563eb':'')+'"><b>'+nf(c[k])+'</b> '+E(PM_STATUS[k].t)+'</span>').join('');
+  rows=gap.rows;if(filter.value==='act')rows=rows.filter(r=>['missing','late','pending','soon'].includes(r.status));else if(filter.value!=='all')rows=rows.filter(r=>r.status===filter.value);
   head=['Unit','Jadwal PM','WO servis terdeteksi','Selisih','Status','Dasar deteksi'];
   body=(pmGapAll?rows:rows.slice(0,LIMIT)).map(r=>{
    const selisih=r.svc?(r.delta>0?'+':r.delta<0?'−':'')+Math.abs(r.delta)+' hari':r.status==='soon'?(r.days===0?'hari ini':'dalam '+Math.abs(r.days)+' hari'):'lewat '+r.days+' hari';
@@ -2417,23 +2420,24 @@ function renderPmGap(upcoming){
    return '<tr><td class="c-unit" data-l="Unit">'+unitCell(r.unit)+'</td><td class="c-date" data-l="Jadwal PM">'+dt(r.rv)+'</td><td class="c-wo" data-l="WO servis">'+(r.svc?dt(r.svc.ms)+' · WO '+E(r.svc.woId):'—')+'</td><td class="c-diff" data-l="Selisih">'+selisih+'</td><td class="c-stat" data-l="Status">'+pill(r.status,PM_STATUS[r.status].t)+'</td><td class="c-why" data-l="Dasar deteksi">'+dasar+'</td></tr>';
   });
  }else{
-  const latest=[];svc.byUnit.forEach(a=>{const x=a[a.length-1];if(kSel==='ALL'||kOf(x.unit)===kSel)latest.push(x)});latest.sort((a,b)=>b.ms-a.ms);rows=latest;
+  const latest=[];svc.byUnit.forEach(a=>{const x=a[a.length-1];if((kSel==='ALL'||kOf(x.unit)===kSel)&&inRange(x.ms))latest.push(x)});latest.sort((a,b)=>b.ms-a.ms);rows=latest;
   const kuat=latest.filter(x=>x.conf==='kuat').length;
   chips.innerHTML='<span class="pmgap-chip pg-ok"><b>'+nf(latest.length)+'</b> dari '+nf(DATA.length)+' unit punya servis terdeteksi</span><span class="pmgap-chip pg-ok"><b>'+nf(kuat)+'</b> keyakinan kuat</span><span class="pmgap-chip pg-soon"><b>'+nf(latest.length-kuat)+'</b> mungkin</span>';
   head=['Unit','Servis terakhir terdeteksi','No. WO','Dasar deteksi'];
   body=(pmGapAll?rows:rows.slice(0,LIMIT)).map(s=>'<tr><td class="c-unit" data-l="Unit">'+unitCell(s.unit)+'</td><td class="c-date" data-l="Servis terakhir">'+dt(s.ms)+'</td><td class="c-diff" data-l="No. WO">'+E(s.woId)+'</td><td class="c-why" data-l="Dasar deteksi">'+whyCell(s)+'</td></tr>');
  }
- if(!rows.length){table.innerHTML='';more.innerHTML='<div class="pmgap-empty">'+(pmGapTab==='gap'?'Tidak ada jadwal PM yang perlu perhatian saat ini.':'Belum ada servis yang terdeteksi dari WO aktual.')+'</div>';return gap}
+ if(!rows.length){table.innerHTML='';more.innerHTML='<div class="pmgap-empty">'+(pmGapTab==='gap'?(filter.value==='act'&&kSel==='ALL'&&!fMs&&!tMs?'Tidak ada jadwal PM yang perlu perhatian saat ini.':'Tidak ada jadwal PM yang cocok dengan filter ini.'):'Belum ada servis yang terdeteksi dari WO aktual.')+'</div>';return gap}
  table.innerHTML='<thead><tr>'+head.map(h=>'<th>'+E(h)+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody>';
  more.innerHTML=rows.length>LIMIT?'<button type="button" class="pmgap-morebtn" data-pmgap-more="1">'+(pmGapAll?'Ringkas daftar':'Tampilkan semua ('+nf(rows.length)+')')+'</button>':'';
  return gap;
 }
 document.addEventListener('click',e=>{
+ const st=e.target.closest('[data-pmgap-st]');if(st&&$('pmGapFilter')){const f=$('pmGapFilter');f.value=f.value===st.dataset.pmgapSt?'act':st.dataset.pmgapSt;pmGapAll=false;renderDashboardNotifications();return}
  const tab=e.target.closest('[data-pmgap-tab]');if(tab){pmGapTab=tab.dataset.pmgapTab;pmGapAll=false;renderDashboardNotifications();return}
  if(e.target.closest('[data-pmgap-more]')){pmGapAll=!pmGapAll;renderDashboardNotifications()}
 });
 if($('pmGapFilter'))$('pmGapFilter').addEventListener('change',()=>{pmGapAll=false;renderDashboardNotifications()});
-if($('pmGapKind'))$('pmGapKind').addEventListener('change',()=>{pmGapAll=false;renderDashboardNotifications()});
+['pmGapKind','pmGapFrom','pmGapTo'].forEach(i=>{if($(i))$(i).addEventListener('change',()=>{pmGapAll=false;renderDashboardNotifications()})});
 window.mbkRefreshDashboardPm=()=>{if(activeView==='dashboard')renderDashboardNotifications()};
 const SNAP={ver:1,autoHours:20,chunk:30,busy:false};
 function snapSay(msg,kind){const e=$('snapStatus');if(e){e.textContent=msg;e.dataset.kind=kind||''}}
@@ -3953,8 +3957,9 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
 .pmgap-select{margin-left:auto;border:1px solid #dbe3f0;border-radius:10px;padding:7px 10px;font:inherit;font-size:13px;background:#fff;color:#0f172a}
 .pmgap-select[hidden]{display:none}
 #pmGapKind{margin-left:0}
-#pmGapFilter,#pmGapKind{width:140px;flex:0 0 140px}
-@media(max-width:700px){#pmGapFilter,#pmGapKind{width:100%;flex:1 1 100%}}
+#pmGapFilter,#pmGapKind{width:165px;flex:0 0 165px}
+.pmgap-date{display:flex;align-items:center;gap:6px;border:1px solid #dbe3f0;border-radius:10px;padding:0 8px;background:#fff;font-size:12px;color:#64748b;width:165px;flex:0 0 165px;padding-top:4px;padding-bottom:4px}.pmgap-date input{border:0;background:none;font:inherit;font-size:12px;color:#0f172a;min-width:0;width:100%;outline:0;padding:0}
+@media(max-width:700px){#pmGapFilter,#pmGapKind{width:100%;flex:1 1 100%}.pmgap-date{width:calc(50% - 4px);flex:1 1 calc(50% - 4px)}}
 .snap-panel{display:none}
 body.snap-admin #appShell[data-active-view="dashboard"] .snap-panel:not([hidden]){display:block}
 .snap-info{margin:0 0 10px;font-size:13px;color:#475569}
