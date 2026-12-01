@@ -1109,7 +1109,7 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
     <div class="wo-grid">
       <div class="wo-panel"><h3>1. Analisis data tersimpan</h3><div id="woAnalytics" class="wo-status">Belum ada data tersimpan.</div></div>
     </div>
-    <div class="wo-panel" style="margin-top:12px"><h3>2. Profil &amp; riwayat unit (WO Aktual)</h3><div class="wo-tools"><label class="search-label" for="woFrom">Dari</label><input type="date" id="woFrom"><label class="search-label" for="woTo">Sampai</label><input type="date" id="woTo"><select id="woCategoryFilter" aria-label="Filter kategori unit"><option value="">Semua kategori unit</option><option value="D">Forklift Diesel</option><option value="B">Forklift Baterai</option><option value="T">Traktor</option><option value="W">Wheel Loader</option></select><select id="woUnitFilter" aria-label="Filter kode unit"><option value="">Semua unit</option></select><button type="button" id="woRefreshBtn" title="Muat ulang data WO"><i class="fa-solid fa-rotate"></i> Refresh</button><label class="sr-only" for="woHistoryExportFormat">Format ekspor riwayat unit</label><select id="woHistoryExportFormat" aria-label="Format ekspor riwayat unit"><option value="excel">Excel</option><option value="pdf">PDF</option></select><button type="button" id="woHistoryExportBtn" title="Ekspor data sesuai filter aktif"><i class="fa-solid fa-file-export"></i> Export File</button></div><div id="woUnitHistory" class="wo-status">Belum ada data tersimpan.</div></div>
+    <div class="wo-panel" style="margin-top:12px"><h3>2. Profil &amp; riwayat unit (WO Aktual)</h3><div class="wo-tools"><label class="search-label" for="woFrom">Dari</label><input type="date" id="woFrom"><label class="search-label" for="woTo">Sampai</label><input type="date" id="woTo"><select id="woCategoryFilter" aria-label="Filter kategori unit"><option value="">Semua kategori unit</option><option value="D">Forklift Diesel</option><option value="B">Forklift Baterai</option><option value="T">Traktor</option><option value="W">Wheel Loader</option></select><input type="search" id="woUnitFilter" list="woUnitList" placeholder="Cari kode, contoh: A71 atau T1" aria-label="Cari kode unit" autocomplete="off"><datalist id="woUnitList"></datalist><button type="button" id="woRefreshBtn" title="Muat ulang data WO"><i class="fa-solid fa-rotate"></i> Refresh</button><label class="sr-only" for="woHistoryExportFormat">Format ekspor riwayat unit</label><select id="woHistoryExportFormat" aria-label="Format ekspor riwayat unit"><option value="excel">Excel</option><option value="pdf">PDF</option></select><button type="button" id="woHistoryExportBtn" title="Ekspor data sesuai filter aktif"><i class="fa-solid fa-file-export"></i> Export File</button></div><div id="woUnitHistory" class="wo-status">Belum ada data tersimpan.</div></div>
     <div id="woAnalysisStatus" class="wo-status" role="status" aria-live="polite"></div>
     <p class="wo-note">Catatan: data biaya tidak tersedia pada report ini, sehingga tidak dihitung sebagai Rp0. Data WO aktual dipisahkan dari jadwal PM dan catatan operasional MBK. Penyimpanan prototipe menggunakan localStorage pada browser/perangkat ini; hapus data browser dapat menghilangkan data uji.</p>
   </section>
@@ -1124,8 +1124,7 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
     <div class="rate-toolbar" id="rateFilterTools">
       <div class="rt-field"><label for="rateMonth">Periode pembaruan</label><input type="month" id="rateMonth"></div>
       <div class="rt-field"><label for="rateCategoryFilter">Jenis unit</label><div class="rt-select"><select id="rateCategoryFilter" aria-label="Filter jenis unit"><option value="">Semua jenis unit</option></select><i class="fa-solid fa-chevron-down"></i></div></div>
-      <div class="rt-field"><label for="rateUnitFilter">Kode unit</label><div class="rt-select"><select id="rateUnitFilter" aria-label="Filter kode unit"><option value="">Semua unit</option></select><i class="fa-solid fa-chevron-down"></i></div></div>
-      <div class="rt-field rt-grow"><label for="rateSearch">Cari unit</label><div class="sch-q-wrap"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="rateSearch" placeholder="Cari kode atau nama unit…" aria-label="Cari kode atau nama unit" autocomplete="off"></div></div>
+      <div class="rt-field rt-grow"><label for="rateUnitFilter">Cari kode unit</label><div class="sch-q-wrap"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="rateUnitFilter" list="rateUnitList" placeholder="Cari kode, contoh: A71 atau T1" aria-label="Cari kode unit" autocomplete="off"></div><datalist id="rateUnitList"></datalist></div>
       <div class="rt-actions"><button type="button" id="rateFilterReset" class="rt-reset" title="Reset filter"><i class="fa-solid fa-rotate-left"></i> Reset</button><button type="button" class="pdf-btn" id="rateUpdateBtn"><i class="fa-solid fa-rotate"></i> Hitung &amp; Simpan Bulanan</button></div>
     </div>
     <div class="rate-info"><i class="fa-solid fa-circle-info"></i><div id="rateStatus" class="firestore-message" role="status" aria-live="polite">Pilih periode lalu hitung laju kerja dari catatan HM WO Aktual.</div></div><div id="rateRevisionHistory" class="rate-revision-history"></div>
@@ -1891,18 +1890,18 @@ function collectMonthlyRateRows(month){
 }
 function rateTypeLabel(type){return ({D:'Forklift Diesel',B:'Forklift Baterai',T:'Traktor',W:'Wheel Loader'})[type]||'Jenis unit lainnya'}
 function rateFilteredRows(rows){
- const type=$('rateCategoryFilter')?.value||'',code=$('rateUnitFilter')?.value||'',q=String($('rateSearch')?.value||'').trim().toLocaleLowerCase('id-ID');
- return (rows||[]).filter(x=>(!type||x.category===type)&&(!code||x.unitCode===code)&&(!q||String(x.unitCode+' '+x.unitName).toLocaleLowerCase('id-ID').includes(q)));
+ const type=$('rateCategoryFilter')?.value||'',code=String($('rateUnitFilter')?.value||'').trim().toLocaleLowerCase('id-ID');
+ const exact=!!code&&(rows||[]).some(x=>String(x.unitCode).toLocaleLowerCase('id-ID')===code);
+ return (rows||[]).filter(x=>{const uc=String(x.unitCode).toLocaleLowerCase('id-ID');return (!type||x.category===type)&&(!code||(exact?uc===code:uc.includes(code)))});
 }
 function refreshRateFilterOptions(){
  const typeSel=$('rateCategoryFilter'),unitSel=$('rateUnitFilter');if(!typeSel||!unitSel)return;
- const oldType=typeSel.value,oldUnit=unitSel.value;
+ const oldType=typeSel.value;
  const types=[...new Set(DATA.map(x=>x.t).filter(Boolean))].sort((a,b)=>rateTypeLabel(a).localeCompare(rateTypeLabel(b),'id'));
  typeSel.innerHTML='<option value="">Semua jenis unit</option>'+types.map(t=>'<option value="'+escapeHtml(t)+'">'+escapeHtml(rateTypeLabel(t))+'</option>').join('');
  typeSel.value=types.includes(oldType)?oldType:'';
  const units=DATA.filter(x=>!typeSel.value||x.t===typeSel.value).sort((a,b)=>a.c.localeCompare(b.c,'id',{numeric:true}));
- unitSel.innerHTML='<option value="">Semua unit</option>'+units.map(x=>'<option value="'+escapeHtml(x.c)+'">'+escapeHtml(x.c+' — '+(x.d||''))+'</option>').join('');
- unitSel.value=units.some(x=>x.c===oldUnit)?oldUnit:'';
+ const dl=$('rateUnitList');if(dl)dl.innerHTML=units.map(x=>'<option value="'+escapeHtml(x.c)+'">'+escapeHtml(x.d||'')+'</option>').join('');
 }
 
 function rateMonthLabel(month){const [y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m-1,1)).toLocaleDateString('id-ID',{month:'long',year:'numeric',timeZone:'UTC'});}
@@ -1961,7 +1960,7 @@ function renderRateTrend(){
    if(row)addRow(month,row);
   });
  });
- const chosenCode=$('rateUnitFilter')?.value||'',searchTerm=String($('rateSearch')?.value||'').trim().toLocaleLowerCase('id-ID');
+ const chosenRaw=String($('rateUnitFilter')?.value||'').trim().toLocaleLowerCase('id-ID'),searchTerm=chosenRaw,chosenCode=([...trendMap.values()].find(u=>String(u.unitCode).toLocaleLowerCase('id-ID')===chosenRaw)||{}).unitCode||'';
  const searchMatches=[...trendMap.values()].filter(u=>searchTerm&&String(u.unitCode+' '+u.unitName).toLocaleLowerCase('id-ID').includes(searchTerm));
  const resolvedCode=chosenCode||(searchMatches.length===1?searchMatches[0].unitCode:'');
  let units=resolvedCode?[...trendMap.values()].filter(u=>u.unitCode===resolvedCode&&rateFilteredRows([{unitCode:u.unitCode,unitName:u.unitName,category:u.category}]).length>0):[];
@@ -2043,11 +2042,11 @@ $('rateMonth').addEventListener('change',renderRateAnalysis);
 $('rateCategoryFilter').addEventListener('change',()=>{refreshRateFilterOptions();renderRateAnalysis()});
 $('rateUnitFilter').addEventListener('change',renderRateAnalysis);
 let rateSearchRenderTimer=null;
-$('rateSearch').addEventListener('input',()=>{
+$('rateUnitFilter').addEventListener('input',()=>{
  clearTimeout(rateSearchRenderTimer);
  rateSearchRenderTimer=setTimeout(()=>renderRateAnalysis(),280);
 });
-$('rateFilterReset').addEventListener('click',()=>{$('rateCategoryFilter').value='';$('rateSearch').value='';refreshRateFilterOptions();$('rateUnitFilter').value='';renderRateAnalysis()});
+$('rateFilterReset').addEventListener('click',()=>{$('rateCategoryFilter').value='';$('rateUnitFilter').value='';refreshRateFilterOptions();renderRateAnalysis()});
 window.mbkRefreshRateAnalysis=renderRateAnalysis;
 // ===== Export Analisa Laju Kerja (Excel / PDF) =====
 function rateExportNum(v,d=2){return v==null||!Number.isFinite(Number(v))?'':Number(Number(v).toFixed(d))}
@@ -2055,7 +2054,7 @@ function buildRateExport(){
  const month=$('rateMonth').value||'',period=ratePeriodState(month),snap=readRateSnapshots()[month];
  const all=period.key==='upcoming'?[]:(period.key==='provisional'?collectMonthlyRateRows(month):(snap?.rows||collectMonthlyRateRows(month)));
  const rows=rateFilteredRows(all);
- const typeSel=$('rateCategoryFilter').value,unitSel=$('rateUnitFilter').value,q=String($('rateSearch').value||'').trim();
+ const typeSel=$('rateCategoryFilter').value,unitSel=$('rateUnitFilter').value.trim(),q='';
  const filters='Periode: '+rateMonthLabel(month)+' ('+period.label+') | Jenis unit: '+(typeSel?rateTypeLabel(typeSel):'Semua')+' | Unit: '+(unitSel||'Semua')+(q?' | Pencarian: '+q:'');
  const headers=['No.','Kode Unit','Nama Unit','Jenis Unit','HM Awal','HM Akhir','Tanggal HM Awal','Tanggal HM Akhir','Rentang Hari','Jumlah Catatan HM','Laju Kalender (HM/hari)','Laju Waktu Tersedia (HM/hari)','Downtime (jam)','Downtime (%)','WO Perbaikan','Status'];
  const data=rows.map((x,i)=>[i+1,x.unitCode,x.unitName||'',rateTypeLabel(x.category),x.firstHM??'',x.lastHM??'',x.firstDate||'',x.lastDate||'',x.days||0,x.readingCount||0,rateExportNum(x.rate),x.availabilityRate==null?(x.availabilityStatus||''):rateExportNum(x.availabilityRate),rateExportNum(x.downtimeHours,1),rateExportNum(x.downtimePercent,1),x.repairWoCount||0,x.status]);
@@ -3106,13 +3105,15 @@ function refreshWoUnitOptions(){
   if(!options.has(value))options.set(value,label);
  });
  const sorted=[...options.entries()].sort((a,b)=>a[0].localeCompare(b[0],'id'));
- sel.innerHTML='<option value="">Semua unit</option>'+sorted.map(([v,label])=>`<option value="${esc(v)}">${esc(label)}</option>`).join('');
- sel.value=options.has(chosen)?chosen:'';
+ const dl=$wo('woUnitList');if(dl)dl.innerHTML=sorted.map(([v,label])=>`<option value="${esc(v)}">${esc(String(label).replace(v+' — ',''))}</option>`).join('');
 }
 function woRecordMatchesUnitFilter(record,selectedCode){
+ selectedCode=String(selectedCode||'').trim();
  if(!selectedCode)return true;
  const unit=by[String(selectedCode).toLowerCase()]||DATA.find(x=>reportNormalizeEquipment(x.c)===reportNormalizeEquipment(selectedCode));
  if(unit)return reportImportedWoMatchesUnit(record,unit);
+ const qn=reportNormalizeEquipment(selectedCode),mu=findMasterUnitForEquipmentCode(record.equipmentCode);
+ if(reportNormalizeEquipment(record.equipmentCode).includes(qn)||(mu&&reportNormalizeEquipment(mu.c).includes(qn)))return true;
  return reportNormalizeEquipment(record.equipmentCode)===reportNormalizeEquipment(selectedCode);
 }
 function woSearchMatchesRecord(record,query){
@@ -3136,7 +3137,7 @@ function renderAnalytics(){
  const q=String($wo('woAnalyticsUnitFilter')?.value||'').trim();
  const visibleUnits=units.filter(([code])=>woSearchMatchesRecord({equipmentCode:code},q));
  const unitResults=!q?'<p class="wo-empty">Ketik kode atau nama unit untuk menampilkan WO per unit.</p>':(visibleUnits.map(([u,n])=>{const master=findMasterUnitForEquipmentCode(u);const label=master?`${master.c} — ${master.d||unitCategoryLabel(master.t)}`:u;return `<p>${esc(label)} <small>(${esc(u)})</small> <strong>— ${fmt(n)} WO</strong></p>`}).join('')||'<p class="wo-empty">Tidak ada unit yang cocok dengan pencarian.</p>');
- $wo('woAnalytics').innerHTML=`<div class="wo-kpi-grid"><div class="wo-kpi"><small>Total WO tersimpan</small><strong>${fmt(a.length)}</strong></div><div class="wo-kpi"><small>Total Task</small><strong>${fmt(a.reduce((n,x)=>n+x.tasks.length,0))}</strong></div><div class="wo-kpi"><small>Unit terlibat</small><strong>${fmt(units.length)}</strong></div></div><div class="wo-tools" style="margin-top:14px"><strong>WO per Unit</strong><input id="woAnalyticsUnitFilter" type="search" placeholder="Cari kode (A23), kategori, atau nama unit..." aria-label="Filter WO per unit" value="${esc(q)}"></div>${unitResults}<h4>Task paling sering</h4>${tasks.map(([t,n])=>`<p>${esc(t)} <strong>— ${fmt(n)} kali</strong></p>`).join('')||'<p class="wo-empty">Belum ada data Task.</p>'}`;
+ $wo('woAnalytics').innerHTML=`<div class="wo-kpi-grid"><div class="wo-kpi"><small>Total WO tersimpan</small><strong>${fmt(a.length)}</strong></div><div class="wo-kpi"><small>Total Task</small><strong>${fmt(a.reduce((n,x)=>n+x.tasks.length,0))}</strong></div><div class="wo-kpi"><small>Unit terlibat</small><strong>${fmt(units.length)}</strong></div></div><div class="wo-tools" style="margin-top:14px"><strong>WO per Unit</strong><input id="woAnalyticsUnitFilter" type="search" list="woUnitList" autocomplete="off" placeholder="Cari kode (A23), kategori, atau nama unit..." aria-label="Filter WO per unit" value="${esc(q)}"></div>${unitResults}<h4>Task paling sering</h4>${tasks.map(([t,n])=>`<p>${esc(t)} <strong>— ${fmt(n)} kali</strong></p>`).join('')||'<p class="wo-empty">Belum ada data Task.</p>'}`;
  const search=$wo('woAnalyticsUnitFilter');if(search)search.addEventListener('input',()=>{const pos=search.selectionStart;clearTimeout(window.__mbkWoAnalyticsTimer);window.__mbkWoAnalyticsTimer=setTimeout(()=>{if(activeView!=='woAnalysis')return;renderAnalytics();const next=$wo('woAnalyticsUnitFilter');if(next){next.focus();next.setSelectionRange(pos,pos)}},220)});
 }
 function renderUnitHistory(){
@@ -3188,6 +3189,7 @@ $wo('woPreviewBtn').addEventListener('click',preview);$wo('woCommitBtn').addEven
 $wo('woFrom').addEventListener('change',()=>{if(!$wo('woTo').value||$wo('woFrom').value<=$wo('woTo').value){renderAnalytics();renderUnitHistory()}});
 $wo('woTo').addEventListener('change',()=>{if(!$wo('woFrom').value||$wo('woFrom').value<=$wo('woTo').value){renderAnalytics();renderUnitHistory()}});
 $wo('woUnitFilter').addEventListener('change',renderUnitHistory);
+{let t=null;$wo('woUnitFilter').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(renderUnitHistory,250)})}
 $wo('woCategoryFilter').addEventListener('change',()=>{refreshWoUnitOptions();renderUnitHistory()});
 $wo('woHistoryExportBtn').addEventListener('click',exportWoUnitHistory);
 $wo('woRefreshBtn').addEventListener('click',()=>{
@@ -4552,7 +4554,7 @@ body.snap-admin #appShell[data-active-view="dashboard"] .snap-panel:not([hidden]
  var heard='';
  function say(msg,ms){toast((heard?'\uD83C\uDFA4 \u201C'+heard+'\u201D\n':'')+msg,ms)}
  function optVal(id,val){var e=$(id);if(!e||val==null)return null;for(var i=0;i<e.options.length;i++)if(String(e.options[i].value).toLowerCase()===String(val).toLowerCase())return e.options[i].value;return null}
- function setSel(id,val){var e=$(id);if(!e)return false;var v=optVal(id,val);if(v===null)return false;e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));return true}
+ function setSel(id,val){var e=$(id);if(!e)return false;if(e.tagName==='INPUT'){e.value=val==null?'':val;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true}var v=optVal(id,val);if(v===null)return false;e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));return true}
  function setTxt(id,val){var e=$(id);if(!e)return;e.value=val;e.dispatchEvent(new Event('input',{bubbles:true}))}
  function open(v,n){
   if(!document.querySelector('#mainNavigation [data-view-target="'+v+'"]')){setStatus('Menu "'+n+'" tidak tersedia untuk akun Anda.',true);return false}
@@ -4598,9 +4600,8 @@ body.snap-admin #appShell[data-active-view="dashboard"] .snap-panel:not([hidden]
   if(c.a==='rate'){
    if(!open('rateAnalysis','Analisis Laju Unit'))return;
    setSel('rateCategoryFilter',c.cat&&c.cat!=='ALL'?c.cat:'');
-   setTxt('rateSearch','');
-   if(c.month&&$('rateMonth')){$('rateMonth').value=c.month;$('rateMonth').dispatchEvent(new Event('change',{bubbles:true}))}
-   if(c.code){if(!setSel('rateUnitFilter',c.code))setTxt('rateSearch',c.code)}else setSel('rateUnitFilter','');
+      if(c.month&&$('rateMonth')){$('rateMonth').value=c.month;$('rateMonth').dispatchEvent(new Event('change',{bubbles:true}))}
+   setSel('rateUnitFilter',c.code||'');
    scrollTo(c.code?'rateTrendCharts':'rateResults');
    if(c.code)setTimeout(function(){var h=$('rateTrendCharts');if(h&&!h.querySelector('svg'))say('Grafik laju kerja unit '+c.code+' belum tersedia \u2014 data WO mungkin masih dimuat, atau unit ini belum punya data pada periode tersebut.',7000)},1600);
    return say('Analisis laju kerja'+(c.code?' unit '+c.code:'')+(cn?' \u00B7 '+cn:'')+(c.month?' \u00B7 '+c.month:'')+fz,5000);
