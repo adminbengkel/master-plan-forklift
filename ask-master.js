@@ -391,7 +391,11 @@ H.svc_last=function(c){
   var nxt=upcoming().filter(function(x){return x.r.c===code}).map(rowMs).filter(function(m){return m>=todayUtc()}).sort(function(a,b){return a-b})[0];
   var nt=nxt?' Jadwal PM berikutnya: '+fdate(nxt)+' ('+sisaText(nxt)+').':'';
   var rng=' Berdasarkan WO aktual '+woRange()+'.';
-  if(!list.length)return R('Belum ada WO servis yang terdeteksi untuk unit '+code+' pada data WO aktual.'+rng+nt+' Servis dikenali dari kata servis/PM, ganti oli, atau pekerjaan rutin di WO.',{action:{label:'Buka Analisa WO '+code,fn:function(){return ACT.wo({code:code})}}});
+  if(!list.length){
+    var wl=H.wo_last(c);
+    if(wl&&wl.items&&wl.items.length)return R('Belum ada WO yang terdeteksi sebagai servis untuk unit '+code+'.'+rng+nt+' Servis dikenali dari kata servis/PM, ganti oli, atau pekerjaan rutin di WO. Sebagai gantinya, ini WO terbaru unit '+code+' (cek apakah ada yang sebenarnya servis): '+wl.text.replace(/^WO terakhir [^:]+: /,''),{items:wl.items,action:wl.action});
+    return R('Belum ada WO tersimpan untuk unit '+code+' pada data WO aktual.'+rng+nt,{action:{label:'Buka Analisa WO '+code,fn:function(){return ACT.wo({code:code})}}});
+  }
   var f=list[0],d=Math.round((todayUtc()-f.ms)/864e5);
   var ago=d<=0?'hari ini':d+' hari yang lalu';
   var items=list.slice(0,10).map(function(x){return{t:x.woId||'-',s:(x.conf==='kuat'?'Keyakinan kuat':'Keyakinan mungkin')+(x.withRepair?' · bersama perbaikan':'')+' · '+x.why.join(' · '),r:fdate(x.ms)}});
