@@ -385,6 +385,18 @@ H.repair_freq=function(c){
   var t=list[0];
   return R('Unit dengan WO perbaikan terbanyak'+fn+': '+t.u.c+' ('+t.rep.length+' WO perbaikan)'+(list[1]?', lalu '+list[1].u.c+' ('+list[1].rep.length+')':'')+(list[2]?' dan '+list[2].u.c+' ('+list[2].rep.length+')':'')+'. Periode: '+wl+'.'+(w&&w.def?' (Sama dengan Top 5 di Dashboard. Tambahkan kata "semua" atau sebut bulan untuk periode lain.)':''),{items:items,action:{label:'Buka Analisa WO',fn:function(){return ACT.wo({code:list[0].u.c})}}});
 };
+H.svc_last=function(c){
+  var g=gapData();if(!g)return noWo();if(g.empty)return R('Belum ada data WO aktual yang diimpor, jadi riwayat servis belum bisa dicari.');
+  var code=c.code.c,list=(g.svc.byUnit.get(code)||[]).slice().sort(function(a,b){return b.ms-a.ms});
+  var nxt=upcoming().filter(function(x){return x.r.c===code}).map(rowMs).filter(function(m){return m>=todayUtc()}).sort(function(a,b){return a-b})[0];
+  var nt=nxt?' Jadwal PM berikutnya: '+fdate(nxt)+' ('+sisaText(nxt)+').':'';
+  var rng=' Berdasarkan WO aktual '+woRange()+'.';
+  if(!list.length)return R('Belum ada WO servis yang terdeteksi untuk unit '+code+' pada data WO aktual.'+rng+nt+' Servis dikenali dari kata servis/PM, ganti oli, atau pekerjaan rutin di WO.',{action:{label:'Buka Analisa WO '+code,fn:function(){return ACT.wo({code:code})}}});
+  var f=list[0],d=Math.round((todayUtc()-f.ms)/864e5);
+  var ago=d<=0?'hari ini':d+' hari yang lalu';
+  var items=list.slice(0,10).map(function(x){return{t:x.woId||'-',s:(x.conf==='kuat'?'Keyakinan kuat':'Keyakinan mungkin')+(x.withRepair?' · bersama perbaikan':'')+' · '+x.why.join(' · '),r:fdate(x.ms)}});
+  return R('Servis terakhir '+code+': '+fdate(f.ms)+' ('+ago+', WO '+(f.woId||'-')+', '+(f.conf==='kuat'?'keyakinan kuat':'keyakinan mungkin')+'). Total '+list.length+' servis terdeteksi.'+nt+rng,{items:items,action:{label:'Buka Analisa WO '+code,fn:function(){return ACT.wo({code:code})}}});
+};
 H.repair_hist=function(c){
   if(!woReady()){var e=window.mbkEnsureWoCloudSync;if(e)try{e()}catch(x){}return noWo()}
   var a=woByUnit()[c.code.c];
@@ -538,6 +550,7 @@ function route(c){
   }
   if(Hs('SERING')&&Hs('TELAT'))return'gap_freq';
   // Breakdown / perbaikan
+  if(code&&Hs('JADWAL')&&(Hs('TERAKHIR')||Hs('RIWAYAT'))&&!Hs('PERBAIKI')&&!Hs('RUSAK')&&!Hs('NEXT')&&!has(s,['jadwal','berikutnya','selanjutnya','mendatang']))return'svc_last';
   if(code&&(Hs('PERBAIKI')||(Hs('RUSAK')&&Hs('RIWAYAT')&&!has(s,['breakdown','break down'])))&&(Hs('RIWAYAT')||Hs('TERAKHIR')||!Hs('SERING')))return'repair_hist';
   if(!code&&Hs('RIWAYAT')&&Hs('PERBAIKI'))return'repair_freq';
   if(!code&&Hs('RUSAK')&&(Hs('SERING')||has(s,['paling','unit apa','unit mana','mana saja','forklift apa','traktor apa','loader apa']))&&!has(s,['breakdown','break down','laporan']))return'repair_freq';
