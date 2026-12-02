@@ -93,6 +93,7 @@ var W={
   UBAH:['perubahan','naik','turun','dibanding','bandingkan','berubah','dibandingkan','selisih laju','bertambah','berkurang'],
   UNC:['belum cukup','belum bisa dihitung','tidak bisa dihitung','tidak dapat dihitung','belum ada update hm','belum dihitung','belum terhitung','data hm belum'],
   RUSAK:['rusak','breakdown','break down','mogok','bermasalah','kerusakan','trouble','masalah'],
+  RIWAYAT:['riwayat','history','histori','rekam jejak','catatan perbaikan','daftar perbaikan','list perbaikan'],
   PERBAIKI:['perbaikan','diperbaiki','repair','masuk bengkel','dibetulkan','diperbaikin','dibenerin','dibenahi'],
   TERAKHIR:['terakhir','terbaru','paling baru','baru saja','last'],
   WO:['wo','work order','workorder','order kerja'],
@@ -107,7 +108,7 @@ var W={
   DEPT:['departemen','dept','bagian','divisi']
 };
 var STOP={};
-('unit apa mana saja siapa yang di dari untuk dengan dan atau ada berapa jumlah total kapan bulan tahun minggu hari ini itu lalu depan kemarin besok lusa sekarang terakhir terbaru sering paling banyak jadwal servis service pm wo laju kerja hm jam breakdown rusak perbaikan diperbaiki terlambat telat belum sudah sesuai lebih awal forklift traktor tractor loader wheel diesel solar baterai battery listrik electric kode data departemen dept bagian divisi tiap interval info detail daftar list tampilkan lihat cari carikan tunjukkan saya kita kami kapan masuk bengkel sedang akan tidak bisa bisakah apakah apa kah lagi juga masih semua seluruh setahun ke depan menurut berdasarkan terdekat berikutnya').split(' ').forEach(function(w){STOP[w]=1});
+('unit apa mana saja siapa yang di dari untuk dengan dan atau ada berapa jumlah total kapan bulan tahun minggu hari ini itu lalu depan kemarin besok lusa sekarang terakhir terbaru riwayat history sering paling banyak jadwal servis service pm wo laju kerja hm jam breakdown rusak perbaikan diperbaiki terlambat telat belum sudah sesuai lebih awal forklift traktor tractor loader wheel diesel solar baterai battery listrik electric kode data departemen dept bagian divisi tiap interval info detail daftar list tampilkan lihat cari carikan tunjukkan saya kita kami kapan masuk bengkel sedang akan tidak bisa bisakah apakah apa kah lagi juga masih semua seluruh setahun ke depan menurut berdasarkan terdekat berikutnya').split(' ').forEach(function(w){STOP[w]=1});
 
 function catIn(s){
   var f=[];
@@ -363,13 +364,34 @@ function woByUnit(){
 function woDate(r){var f=G('reportImportedWoDate');try{return f(r)||''}catch(e){return''}}
 function woText(r){var f=G('rateWoWorkText'),t='';try{t=f?f(r):''}catch(e){}t=String(t||r.fields&&r.fields.description||'').replace(/\s+/g,' ').trim();return t.length>140?t.slice(0,140)+'…':t}
 function woRange(){var ds=woRecords().map(woDate).filter(Boolean).sort();return ds.length?fdate(Date.parse(ds[0]+'T00:00:00Z'))+' – '+fdate(Date.parse(ds[ds.length-1]+'T00:00:00Z')):''}
+function repWin(c){ // jendela waktu: periode eksplisit > "semua" > 30 hari terakhir data WO (sama dgn Top 5 Dashboard)
+  var wf=G('woFinishMs');if(!wf)return null;
+  var raw=String(c.raw||'');
+  if(c.when&&c.when.from!=null)return{from:c.when.from,to:c.when.to,label:c.when.label,ms:wf};
+  if(/semua|seluruh|keseluruhan|sepanjang|total|selama ini/i.test(raw))return{all:true,label:'seluruh data WO',ms:wf};
+  var isRep=G('rateWoIsRepair'),end=0,lim=Date.now()+864e5;
+  woRecords().forEach(function(r){try{if(!isRep(r))return}catch(e){return}var m=wf(r);if(m&&m<=lim&&m>end)end=m});
+  if(!end)return{all:true,label:'seluruh data WO',ms:wf};
+  return{from:end-30*864e5,to:end+1,label:'30 hari terakhir ('+fdate(end-30*864e5)+' – '+fdate(end)+')',ms:wf,def:true};
+}
+function inWin(w,r){if(!w||w.all)return true;var m=w.ms(r);return m&&m>=w.from&&m<w.to}
 H.repair_freq=function(c){
   if(!woReady()){var e=window.mbkEnsureWoCloudSync;if(e)try{e()}catch(x){}return noWo()}
-  var pass=unitPass(c),m=woByUnit(),list=Object.keys(m).map(function(k){return m[k]}).filter(function(a){return a.rep.length&&pass(a.u)}).sort(function(a,b){return b.rep.length-a.rep.length||b.all.length-a.all.length});
-  if(!list.length)return R('Belum ada WO perbaikan yang tercatat'+filterNote(c)+'.');
+  var pass=unitPass(c),m=woByUnit(),w=repWin(c);
+  var list=Object.keys(m).map(function(k){var a=m[k];return{u:a.u,all:a.all,rep:a.rep.filter(function(r){return inWin(w,r)})}}).filter(function(a){return a.rep.length&&pass(a.u)}).sort(function(a,b){return b.rep.length-a.rep.length||b.all.length-a.all.length});
+  var wl=w?w.label:'seluruh data WO',fn=filterNote({cat:c.cat,dept:c.dept});
+  if(!list.length)return R('Belum ada WO perbaikan yang tercatat'+fn+' pada '+wl+'.');
   var items=list.map(function(a){return{t:a.u.c,s:kindName(a.u)+' · '+a.all.length+' WO tersimpan',r:a.rep.length+' WO perbaikan',bad:true}});
   var t=list[0];
-  return R('Unit yang paling sering diperbaiki: '+t.u.c+' ('+t.rep.length+' WO perbaikan)'+(list[1]?', lalu '+list[1].u.c+' ('+list[1].rep.length+')':'')+(list[2]?' dan '+list[2].u.c+' ('+list[2].rep.length+')':'')+filterNote(c)+'. Berdasarkan WO aktual '+woRange()+'.',{items:items,action:{label:'Buka Analisa WO',fn:function(){return ACT.wo({code:list[0].u.c})}}});
+  return R('Unit dengan WO perbaikan terbanyak'+fn+': '+t.u.c+' ('+t.rep.length+' WO perbaikan)'+(list[1]?', lalu '+list[1].u.c+' ('+list[1].rep.length+')':'')+(list[2]?' dan '+list[2].u.c+' ('+list[2].rep.length+')':'')+'. Periode: '+wl+'.'+(w&&w.def?' (Sama dengan Top 5 di Dashboard. Tambahkan kata "semua" atau sebut bulan untuk periode lain.)':''),{items:items,action:{label:'Buka Analisa WO',fn:function(){return ACT.wo({code:list[0].u.c})}}});
+};
+H.repair_hist=function(c){
+  if(!woReady()){var e=window.mbkEnsureWoCloudSync;if(e)try{e()}catch(x){}return noWo()}
+  var a=woByUnit()[c.code.c];
+  if(!a||!a.rep.length)return R('Belum ada WO perbaikan tersimpan untuk unit '+c.code.c+'.',{action:{label:'Buka Analisa WO '+c.code.c,fn:function(){return ACT.wo({code:c.code.c})}}});
+  var list=a.rep.slice().sort(function(x,y){return woDate(y).localeCompare(woDate(x))}),f=list[0],d=woDate(f);
+  var items=list.slice(0,15).map(function(r){var dd=woDate(r);return{t:String(r.woId||'-'),s:woText(r)||'(tanpa deskripsi)',r:dd?fdate(Date.parse(dd+'T00:00:00Z')):'-'}});
+  return R('Riwayat perbaikan '+c.code.c+': '+list.length+' WO perbaikan dari '+a.all.length+' WO tersimpan. Terakhir '+(f.woId||'-')+(d?' (selesai '+fdate(Date.parse(d+'T00:00:00Z'))+')':'')+(woText(f)?' — '+woText(f):'')+'.'+(list.length>15?' Menampilkan 15 terbaru.':''),{items:items,action:{label:'Buka Analisa WO '+c.code.c,fn:function(){return ACT.wo({code:c.code.c})}}});
 };
 H.wo_count=function(c){
   if(!woReady())return noWo();
@@ -406,7 +428,8 @@ H.bd_freq=function(c){
 };
 H.bd_last=function(c){
   var rows=bdRows().filter(function(r){return !c.code||String(r.unitCode).toLowerCase()===c.code.c.toLowerCase()}).slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))});
-  if(!rows.length)return R(c.code?'Belum ada laporan breakdown untuk unit '+c.code.c+'.':'Belum ada laporan breakdown yang dicatat.');
+  if(!rows.length&&c.code){var rh=H.repair_hist(c);if(rh.wait)return rh;rh.text='Belum ada laporan breakdown manual untuk unit '+c.code.c+', jadi saya tampilkan WO perbaikannya. '+rh.text;return rh}
+  if(!rows.length)return R('Belum ada laporan breakdown yang dicatat.');
   var f=rows[0],dd=f.date?fdate(Date.parse(f.date+'T00:00:00Z')):'-';
   return R('Laporan breakdown terakhir: '+f.unitCode+' pada '+dd+(f.symptom?' — '+String(f.symptom).slice(0,140):'')+'.',{items:rows.slice(0,10).map(function(r){return{t:r.unitCode,s:String(r.symptom||'').slice(0,110),r:r.date?fdate(Date.parse(r.date+'T00:00:00Z')):'-'}}),action:{label:'Buka Data Breakdown',fn:function(){return ACT.view({v:'breakdown'})}}});
 };
@@ -515,6 +538,9 @@ function route(c){
   }
   if(Hs('SERING')&&Hs('TELAT'))return'gap_freq';
   // Breakdown / perbaikan
+  if(code&&(Hs('PERBAIKI')||(Hs('RUSAK')&&Hs('RIWAYAT')&&!has(s,['breakdown','break down'])))&&(Hs('RIWAYAT')||Hs('TERAKHIR')||!Hs('SERING')))return'repair_hist';
+  if(!code&&Hs('RIWAYAT')&&Hs('PERBAIKI'))return'repair_freq';
+  if(!code&&Hs('RUSAK')&&(Hs('SERING')||has(s,['paling','unit apa','unit mana','mana saja','forklift apa','traktor apa','loader apa']))&&!has(s,['breakdown','break down','laporan']))return'repair_freq';
   if(Hs('PERBAIKI')&&(Hs('SERING')||has(s,['paling'])))return'repair_freq';
   if(Hs('PERBAIKI')&&!code&&!Hs('RUSAK')&&!Hs('WO'))return'repair_freq';
   if(Hs('RUSAK')){
