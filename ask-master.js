@@ -72,7 +72,15 @@ function buildIdx(){
 function findCode(raw){
   buildIdx();
   var s=String(raw||'').toLowerCase(),re=/\b([a-z]{1,10})[\s\-_.]?(\d{1,4})\b/g,m;
-  while((m=re.exec(s))){var r=codeIdx[m[1]+m[2]];if(r)return r}
+  var seen=[];
+  while((m=re.exec(s))){var k=m[1]+m[2],r=codeIdx[k];if(r)return r;seen.push(k)}
+  // toleransi: kode di data lebih panjang (mis. FD-A72) atau pengguna menulis sebagian; terima bila hanya satu unit yang cocok
+  var keys=Object.keys(codeIdx);
+  for(var i=0;i<seen.length;i++){
+    if(!/\d/.test(seen[i]))continue;
+    var h=keys.filter(function(c){return c.length>seen[i].length&&c.slice(-seen[i].length)===seen[i]&&!/\d/.test(c.charAt(c.length-seen[i].length-1)||'')});
+    if(h.length===1)return codeIdx[h[0]];
+  }
   var d=s.match(/\bunit\s+(\d{1,3})\b/);
   if(d){var hits=dataUnits().filter(function(r){var x=String(r.c).match(/(\d+)$/);return x&&+x[1]===+d[1]});if(hits.length===1)return hits[0]}
   return null;
