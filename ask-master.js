@@ -592,18 +592,7 @@ function answer(q){
 window.mbkAsk=answer; // dipakai untuk pengujian
 
 /* ================= Tampilan ================= */
-var EX=[
-  'Berapa total unit saat ini?',
-  'Unit mana saja yang terlambat servis?',
-  'Kapan jadwal PM unit A71?',
-  'Traktor mana yang belum ada WO servis?',
-  'Unit apa yang paling sering terlambat servis?',
-  'Berapa laju kerja A71 bulan lalu?',
-  'Unit apa yang paling sering diperbaiki?',
-  'Jadwal PM minggu ini apa saja?',
-  'Berapa unit yang perlu perhatian?',
-  'Apa breakdown terakhir yang dilaporkan?'
-];
+var EX=['Unit mana yang terlambat servis?','Jadwal PM hari ini apa saja?','Unit mana yang perlu perhatian?','Unit apa yang paling sering diperbaiki?'];
 var css=document.createElement('style');css.id='ask-css';
 css.textContent=
 '.ask-fab{position:fixed;right:18px;bottom:20px;z-index:1090;display:flex;align-items:center;gap:8px;height:50px;padding:0 18px 0 14px;border:0;border-radius:25px;background:#2563eb;color:#fff;font:700 14px/1 inherit;box-shadow:0 8px 24px rgba(37,99,235,.4);cursor:pointer}'+
@@ -626,8 +615,8 @@ css.textContent=
 '.ask-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}'+
 '.ask-btn{border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:6px 11px;font:600 12px/1.2 inherit;cursor:pointer}'+
 '.ask-btn.sec{border-color:#e2e8f0;background:#f8fafc;color:#475569}'+
-'.ask-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}'+
-'.ask-chips button{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:999px;padding:6px 10px;font:12px/1.2 inherit;cursor:pointer;text-align:left}'+
+'.ask-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-top:8px}'+
+'.ask-chips button{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:12px;padding:7px 10px;font:12px/1.25 inherit;cursor:pointer;text-align:center}'+
 '.ask-ft{display:flex;gap:8px;padding:10px;background:#fff;border-top:1px solid #e2e8f0}'+
 '.ask-ft input{flex:1;min-width:0;height:44px;border:1px solid #cbd5e1;border-radius:12px;padding:0 12px;font-size:16px;background:#fff;color:#0f172a}'+
 '.ask-ft button{flex:0 0 44px;height:44px;border:0;border-radius:12px;background:#2563eb;color:#fff;cursor:pointer;font-size:17px}'+
@@ -667,7 +656,7 @@ function build(){
   welcome();
 }
 function welcome(){
-  var d=el('div','ask-m b');d.innerHTML='Halo! Tanyakan apa saja soal data master, misalnya jadwal PM, unit yang terlambat servis, laju kerja, atau breakdown. Boleh pakai bahasa santai.<div class="ask-chips" id="askEx"></div>';
+  var d=el('div','ask-m b');d.innerHTML='Halo! Silakan ajukan pertanyaan terkait data unit di sini<div class="ask-chips" id="askEx"></div>';
   body.appendChild(d);fillChips(d.querySelector('#askEx'));
 }
 function fillChips(host){
