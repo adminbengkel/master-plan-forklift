@@ -411,6 +411,33 @@ H.svc_last=function(c){
   var items=list.slice(0,10).map(function(x){return{t:x.woId||'-',s:(x.conf==='kuat'?'Keyakinan kuat':'Keyakinan mungkin')+(x.withRepair?' · bersama perbaikan':'')+' · '+x.why.join(' · '),r:fdate(x.ms)}});
   return R('Servis terakhir '+code+': '+fdate(f.ms)+' ('+ago+', WO '+(f.woId||'-')+', '+(f.conf==='kuat'?'keyakinan kuat':'keyakinan mungkin')+'). Total '+list.length+' servis terdeteksi.'+nt+rng,{items:items,action:{label:'Buka Analisa WO '+code,fn:function(){return ACT.wo({code:code})}}});
 };
+H.wo_detail=function(c){
+  if(!woReady()){var e=window.mbkEnsureWoCloudSync;if(e)try{e()}catch(x){}return noWo()}
+  var num=String(parseInt(c.woNum,10)),rec=null;
+  woRecords().forEach(function(r){if(rec)return;var d=String(r.woId||'').replace(/\D/g,'');if(d&&String(parseInt(d,10))===num)rec=r});
+  if(!rec)return R('WO dengan nomor '+c.woNum+' tidak ditemukan di data WO aktual yang tersimpan. Kemungkinan WO itu belum diimpor, atau nomornya berbeda. '+rangeNoteAll());
+  var f=rec.fields||{},fin=String(f.actualorderfinish||'').trim(),G_=function(n){return G(n)};
+  var unit=null;try{unit=G('rateUnitForRecord')(rec)}catch(e){}
+  var hm=null;try{hm=G('parseRateHm')(rec)}catch(e){}
+  var isRep=false;try{isRep=!!G('rateWoIsRepair')(rec)}catch(e){}
+  var det=null;try{det=unit?G('pmDetectService')(rec,unit):null}catch(e){}
+  var items=[],add=function(t,v){v=String(v==null?'':v).replace(/\s+/g,' ').trim();if(v)items.push({t:t,s:v})};
+  add('Unit',(rec.equipmentCode||'-')+(unit?' → '+unit.c+' · '+kindName(unit)+(unit.d?' · '+unit.d:''):' (tidak cocok dengan unit di master)'));
+  add('Kategori WO',f.wocategory);
+  add('Dikerjakan oleh',f.assignedto);
+  add('Dibuat',f.ordercreate);add('Disetujui',f.orderapproved);
+  add('Mulai aktual',f.actualorderstart);add('Selesai aktual',fin||'belum ada (WO belum selesai)');
+  add('Durasi aktual',f.actualordertime);
+  add('HM terbaca',hm==null?'tidak terbaca di deskripsi':fnum(hm,hm%1?1:0));
+  add('Deskripsi',f.description);add('Diagnosa',f.diagnosa);
+  (rec.tasks||[]).forEach(function(t,i){add('Task '+(i+1),(t.taskDesc||t.taskCode||'')+((t.taskStart||t.taskFinish)?' ('+(t.taskStart||'—')+' s/d '+(t.taskFinish||'—')+')':''))});
+  (rec.materials||[]).forEach(function(m,i){add('Material '+(i+1),(m.item||m.partCode||'')+(m.qty?' — qty '+m.qty:'')+(m.partCode&&m.item?' ('+m.partCode+')':''))});
+  add('Dikenali sebagai',(isRep?'WO perbaikan':'WO bukan perbaikan')+(det?' · SERVIS ('+(det.conf==='kuat'?'keyakinan kuat':'keyakinan mungkin')+': '+det.why.join('; ')+')':' · bukan servis'));
+  add('Sumber impor',rec.sourceFilename);
+  var st=fin?'selesai '+fin:'belum selesai',lead='Rincian '+(rec.woId||('WO '+c.woNum))+': unit '+(unit?unit.c:(rec.equipmentCode||'-'))+', '+st+(hm!=null?', HM '+fnum(hm,hm%1?1:0):'')+'.';
+  return R(lead,{items:items,showAll:true,action:unit?{label:'Buka Analisa WO '+unit.c,fn:function(){return ACT.wo({code:unit.c})}}:null});
+};
+function rangeNoteAll(){var r=woRange();return r?'Rentang data WO: '+r+'.':''}
 H.repair_hist=function(c){
   if(!woReady()){var e=window.mbkEnsureWoCloudSync;if(e)try{e()}catch(x){}return noWo()}
   var a=woByUnit()[c.code.c];
@@ -524,12 +551,15 @@ H.rate_unc=function(c){
 
 /* ================= Router pertanyaan ================= */
 function ctxOf(raw){
-  var s=norm(raw),c={raw:raw,s:s,code:findCode(raw),cat:catIn(s),pm:pmIn(s),dept:null,when:null};
+  var s=norm(raw),c={raw:raw,s:s,code:findCode(raw),cat:catIn(s),pm:pmIn(s),dept:null,when:null,woNum:null};
+  var wm=String(raw).match(/\bWO[\s\-_.:#]*0*(\d{3,9})\b/i)||String(raw).match(/^\s*0*(\d{5,9})\s*[?.!]*\s*$/);
+  if(wm){c.woNum=wm[1];c.code=null}
   c.dept=findDept(s);
   return c;
 }
 function route(c){
   var s=c.s,Hs=function(k){return has(s,W[k])},code=c.code;
+  if(c.woNum)return'wo_detail';
   if(!s||Hs('HELP'))return'help';
   var jadwal=Hs('JADWAL'),count=Hs('COUNT');
   var future=jadwal||Hs('NEXT');
@@ -707,7 +737,7 @@ function botMsg(r){
     d.innerHTML=h;body.appendChild(d);fillChips(d.querySelector('#askEx2'));scrollEnd();return;
   }
   h='<div>'+esc(r.text)+'</div>';
-  var items=r.items||[],LIM=5;
+  var items=r.items||[],LIM=r.showAll?items0(r):5;
   if(items.length){
     h+='<div class="ask-items">'+items.slice(0,LIM).map(itemHtml).join('')+'</div>';
   }
@@ -724,6 +754,7 @@ function botMsg(r){
   if(r.chips){var ch=el('div','ask-chips');d.insertBefore(ch,row);fillChips(ch)}
   body.appendChild(d);scrollEnd();
 }
+function items0(r){return Math.max(5,(r.items||[]).length)}
 function itemHtml(i){return'<div class="ask-it"><div class="m"><b>'+esc(i.t)+'</b><small>'+esc(i.s||'')+'</small></div><div class="r'+(i.bad?' bad':'')+'">'+esc(i.r||'')+'</div></div>'}
 function saveUnknown(q){try{var k='mbkAskUnknown',a=JSON.parse(localStorage.getItem(k)||'[]');a.push(q);localStorage.setItem(k,JSON.stringify(a.slice(-40)))}catch(e){}}
 function send(q){
