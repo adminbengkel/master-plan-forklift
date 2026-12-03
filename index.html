@@ -1773,10 +1773,15 @@ function readRateSnapshots(){
 }
 function parseRateHm(record){
  const raw=String(record?.fields?.description||'');
- const m=raw.match(/(?:\bHM\s*[:=\-]?\s*)([\d.,]+)/i)||raw.match(/\b([\d.,]+)\s*HM\b/i)||raw.match(/Hour\s*Meter\s*[:=\-]?\s*([\d.,]+)/i);
+ // Pola utama (tidak berubah) lalu pola cadangan untuk variasi penulisan: "H.M", "HM unit 1234", "HM saat ini: 1234", "Hourmeter".
+ // Format WO bengkel: HM ditulis di awal deskripsi tanpa kata "HM", mis. "10907.1<tab>- Penggantian roda" atau "11083,0<enter>- ...".
+ const lead=raw.match(/^\s*(\d{3,7}(?:[.,]\d{1,2})?)(?=\s*(?:[\t\r\n\-\u2013]|HM\b|$))/i);
+ const m=lead||raw.match(/(?:\bHM\s*[:=\-]?\s*)([\d.,]+)/i)||raw.match(/\b([\d.,]+)\s*HM\b/i)||raw.match(/Hour\s*Meter\s*[:=\-]?\s*([\d.,]+)/i)
+  ||raw.match(/\b(?:H\.?\s?M\.?|hour\s*-?\s*meter|hourmeter)\b[^\d\n]{0,18}?(\d[\d.,]*)/i);
  if(!m)return null;
- let value=String(m[1]||m[0]).replace(/\s*HM\s*$/i,'').trim();
+ let value=String(m[1]||m[0]).replace(/\s*HM\s*$/i,'').trim().replace(/^[.,]+|[.,]+$/g,'');
  if(value.includes(',')&&value.includes('.'))value=value.replace(/\./g,'').replace(',','.');else if(value.includes(','))value=value.replace(',','.');
+ else if((value.match(/\./g)||[]).length>1)value=value.replace(/\./g,'');   // "12.345.678" = pemisah ribuan
  const n=Number(value);return Number.isFinite(n)&&n>=0?n:null;
 }
 function rateUnitForRecord(record){
