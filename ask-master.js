@@ -89,6 +89,7 @@ function findCode(raw){
 /* ================= Kata kunci ================= */
 var W={
   TELAT:['terlambat','telat','keterlambatan','molor','overdue','lewat jadwal','kelewat','ketinggalan','kelewatan'],
+  SEDANG:['sedang dikerjakan','sedang dikerjain','belum selesai','masih dikerjakan','wo terbuka','wo open','sedang servis','sedang diservis','sedang proses','masih proses'],
   BELUM:['belum ada wo','belum diservis','belum di servis','belum servis','belum ada servis','belum pernah servis','belum dikerjakan','tidak ada wo servis','belum pm','belum dipm','belum di pm','belum ada pm'],
   AWAL:['lebih awal','servis maju','maju dari jadwal','lebih cepat','duluan dari jadwal','lebih dulu dari jadwal'],
   SESUAI:['sesuai jadwal','tepat waktu','tepat jadwal','on time','sesuai rencana','sesuai'],
@@ -331,10 +332,11 @@ function gapRight(r){
   if(r.status==='late')return'+'+r.delta+' hari dari jadwal';
   if(r.status==='early')return Math.abs(r.delta)+' hari lebih awal';
   if(r.status==='soon')return r.days>=0?'hari ini':'dalam '+(-r.days)+' hari';
+  if(r.status==='open')return'WO dibuka '+fdate(r.svc.ms)+', belum selesai';
   if(r.status==='pending')return'menunggu data WO';
   return'sesuai jadwal';
 }
-var GST={missing:'Belum ada WO servis',late:'Terlambat',pending:'Menunggu data WO',soon:'Mendekati jadwal',early:'Lebih awal',ok:'Sesuai jadwal'};
+var GST={missing:'Belum ada WO servis',late:'Terlambat',open:'Sedang dikerjakan',pending:'Menunggu data WO',soon:'Mendekati jadwal',early:'Lebih awal',ok:'Sesuai jadwal'};
 function rangeNote(g){return 'Berdasarkan data WO aktual '+fdate(g.svc.minMs)+' – '+fdate(g.svc.maxMs)+'.'}
 H.gap_status=function(c){
   var g=gapData();if(!g)return noWo();if(g.empty)return R('Belum ada data WO aktual yang diimpor, jadi jadwal PM belum bisa dicocokkan.');
@@ -342,7 +344,7 @@ H.gap_status=function(c){
   var lab=sts.map(function(s){return GST[s]}).join(' / ');
   var us={},order=[],cnt={};rows.forEach(function(r){var k=r.unit.c;if(!us[k]){us[k]=r;order.push(k);cnt[k]=0}cnt[k]++;cnt[r.status]=(cnt[r.status]||0)+1});
   var f=sts.length===1?sts[0]:'act';
-  var act={label:'Buka Selisih PM',fn:function(){return ACT.gap({filter:f==='act'&&sts.every(function(s){return['missing','late','pending','soon'].indexOf(s)>=0})?'act':f,cat:c.cat,from:w?new Date(w.from).toISOString().slice(0,10):'',to:w?new Date(w.to-864e5).toISOString().slice(0,10):''})}};
+  var act={label:'Buka Selisih PM',fn:function(){return ACT.gap({filter:f==='act'&&sts.every(function(s){return['missing','late','open','pending','soon'].indexOf(s)>=0})?'act':f,cat:c.cat,from:w?new Date(w.from).toISOString().slice(0,10):'',to:w?new Date(w.to-864e5).toISOString().slice(0,10):''})}};
   if(!rows.length)return R('Tidak ada unit yang berstatus "'+lab+'"'+filterNote(c)+'. '+rangeNote(g),{action:act});
   var items=order.map(function(k){var r=us[k];return{t:k,s:kindName(r.unit)+' · jadwal '+fdate(r.rv)+(cnt[k]>1?' (+'+(cnt[k]-1)+' jadwal lain)':''),r:gapRight(r),bad:r.status==='missing'||r.status==='late'}});
   var breakdown='';if(sts.length>1){var parts=[];sts.forEach(function(s){var n=rows.filter(function(r){return r.status===s}).length;if(n)parts.push(fnum(n)+' '+GST[s].toLowerCase())});breakdown=' ('+parts.join(', ')+')'}
@@ -535,6 +537,7 @@ function route(c){
   if(c.when&&c.when.kind==='year'&&/\bsetahun\b/.test(s))c.when=null;
   // Selisih PM / status
   var st=[];
+  if(Hs('SEDANG'))st.push('open');
   if(Hs('BELUM'))st.push('missing');
   if(Hs('TELAT')){if(st.indexOf('missing')<0)st.push('missing');st.push('late')}
   if(Hs('AWAL'))st.push('early');
