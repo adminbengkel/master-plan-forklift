@@ -2310,6 +2310,8 @@ const PM_DETECT={
  // Komponen yang namanya memuat kata oli tetapi bukan pergantian oli (mis. "ganti oil seal").
  notOilText:/\b(seal|cooler|pump|pompa|cap|tutup|dipstick|sensor|switch|pressure|hose|selang|line|pipa|tank|tangki|level|gauge|lampu|lamp)\b/i,
  notOilAfter:/^\s*(seal|cooler|pump|pompa|cap|tutup|dipstick|sensor|switch|selang|hose|pipa|tangki|tank|lampu|lamp)\b/i,
+ // Penambahan/pengisian oli (top-up) bukan servis: material oli pada WO seperti itu tidak boleh dihitung sebagai servis.
+ topUp:/\b(tambah|menambah|menambahkan|tambahkan|penambahan|top[\s-]?up|topping|isi|mengisi|pengisian|isi\s*ulang|refill)\b[^.;,\n]{0,25}\b(oli|oil|pelumas|lubricant)\b/i,
  oilItem:/\b(oli|oil|pelumas|lubricant)\b/i,
  notOilItem:/\b(seal|filter|cooler|pump|pompa|cap|tutup|dipstick|sensor|switch|pressure|hose|selang|line|pipa|tank|tangki|level|gauge|lampu|lamp)\b/i,
  filterItem:/\b(filter|saringan|strainer)\b/i,
@@ -2330,11 +2332,11 @@ function pmSnippet(s,n){s=String(s||'').replace(/\s+/g,' ').trim();return s.leng
 function pmDetectService(record,unit){
  const f=record.fields||{};
  const texts=[['deskripsi',f.description],['diagnosa',f.diagnosa],...(Array.isArray(record.tasks)?record.tasks.map(t=>['task',[t&&t.taskDesc,t&&t.taskCode].filter(Boolean).join(' ')]):[])].filter(x=>x[1]);
- const why=[];let conf='';
+ const why=[];let conf='',oilChanged=false;
  for(const [src,t] of texts){const m=String(t).match(PM_DETECT.strong);if(m){why.push('kata "'+m[0]+'" di '+src);conf='kuat';break}}
  for(const [src,t] of texts){
   const s=String(t),m=s.match(PM_DETECT.oilChange);
-  if(m&&!PM_DETECT.notOilText.test(m[0])&&!PM_DETECT.notOilAfter.test(s.slice(m.index+m[0].length,m.index+m[0].length+14))){why.push('ganti oli: "'+pmSnippet(m[0],40)+'" di '+src);conf='kuat';break}
+  if(m&&!PM_DETECT.notOilText.test(m[0])&&!PM_DETECT.notOilAfter.test(s.slice(m.index+m[0].length,m.index+m[0].length+14))){why.push('ganti oli: "'+pmSnippet(m[0],40)+'" di '+src);conf='kuat';oilChanged=true;break}
  }
  if(!conf){
   const hit=PM_DETECT.routine.filter(([,re])=>texts.some(([,t])=>re.test(String(t)))).map(x=>x[0]);
@@ -2342,7 +2344,8 @@ function pmDetectService(record,unit){
   if(hit.length>=need){why.push('pekerjaan rutin: '+hit.join(', '));conf=hit.length>=3?'kuat':'mungkin'}
  }
  const items=(Array.isArray(record.materials)?record.materials:[]).map(x=>String(x&&x.item||'')).filter(Boolean);
- const oilItem=items.find(i=>PM_DETECT.oilItem.test(i)&&!PM_DETECT.notOilItem.test(i));
+ const topUpOnly=!oilChanged&&texts.some(([,t])=>PM_DETECT.topUp.test(String(t)));
+ const oilItem=topUpOnly?null:items.find(i=>PM_DETECT.oilItem.test(i)&&!PM_DETECT.notOilItem.test(i));
  const filterItem=items.find(i=>PM_DETECT.filterItem.test(i));
  if(oilItem){why.push('material: '+pmSnippet(oilItem,40));if(!conf)conf='mungkin';if(filterItem){why.push('material: '+pmSnippet(filterItem,40));conf='kuat'}}
  return conf?{conf,why:why.slice(0,3)}:null;
