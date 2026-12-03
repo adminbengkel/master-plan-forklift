@@ -421,21 +421,24 @@ H.wo_detail=function(c){
   var hm=null;try{hm=G('parseRateHm')(rec)}catch(e){}
   var isRep=false;try{isRep=!!G('rateWoIsRepair')(rec)}catch(e){}
   var det=null;try{det=unit?G('pmDetectService')(rec,unit):null}catch(e){}
-  var items=[],add=function(t,v){v=String(v==null?'':v).replace(/\s+/g,' ').trim();if(v)items.push({t:t,s:v})};
-  add('Unit',(rec.equipmentCode||'-')+(unit?' → '+unit.c+' · '+kindName(unit)+(unit.d?' · '+unit.d:''):' (tidak cocok dengan unit di master)'));
-  add('Kategori WO',f.wocategory);
-  add('Dikerjakan oleh',f.assignedto);
-  add('Dibuat',f.ordercreate);add('Disetujui',f.orderapproved);
-  add('Mulai aktual',f.actualorderstart);add('Selesai aktual',fin||'belum ada (WO belum selesai)');
-  add('Durasi aktual',f.actualordertime);
-  add('HM terbaca',hm==null?'tidak terbaca di deskripsi':fnum(hm,hm%1?1:0));
-  add('Deskripsi',f.description);add('Diagnosa',f.diagnosa);
-  (rec.tasks||[]).forEach(function(t,i){add('Task '+(i+1),(t.taskDesc||t.taskCode||'')+((t.taskStart||t.taskFinish)?' ('+(t.taskStart||'—')+' s/d '+(t.taskFinish||'—')+')':''))});
-  (rec.materials||[]).forEach(function(m,i){add('Material '+(i+1),(m.item||m.partCode||'')+(m.qty?' — qty '+m.qty:'')+(m.partCode&&m.item?' ('+m.partCode+')':''))});
-  add('Dikenali sebagai',(isRep?'WO perbaikan':'WO bukan perbaikan')+(det?' · SERVIS ('+(det.conf==='kuat'?'keyakinan kuat':'keyakinan mungkin')+': '+det.why.join('; ')+')':' · bukan servis'));
-  add('Sumber impor',rec.sourceFilename);
-  var st=fin?'selesai '+fin:'belum selesai',lead='Rincian '+(rec.woId||('WO '+c.woNum))+': unit '+(unit?unit.c:(rec.equipmentCode||'-'))+', '+st+(hm!=null?', HM '+fnum(hm,hm%1?1:0):'')+'.';
-  return R(lead,{items:items,showAll:true,action:unit?{label:'Buka Analisa WO '+unit.c,fn:function(){return ACT.wo({code:unit.c})}}:null});
+  var cl=function(v){return String(v==null?'':v).replace(/\s+/g,' ').trim()},dash=function(v){v=cl(v);return v||'-'};
+  var desc=cl(f.description).replace(/^\d{3,7}(?:[.,]\d{1,2})?\s*-?\s*/,'');
+  var tasks=(rec.tasks||[]).map(function(t){return cl(t.taskDesc||t.taskCode)}).filter(Boolean);
+  var mats=(rec.materials||[]).map(function(m){var n=cl(m.item||m.partCode);if(!n)return'';return n+(m.qty?' — qty '+cl(m.qty):'')+(m.partCode&&m.item?' ('+cl(m.partCode)+')':'')}).filter(Boolean);
+  var kind=det?'Servis (keyakinan '+(det.conf==='kuat'?'kuat':'mungkin')+')':isRep?'Perbaikan':'Bukan servis/perbaikan';
+  var L=['Rincian '+(rec.woId||('WO '+c.woNum)),
+   'Unit: '+(unit?unit.c+' ('+kindName(unit)+')':dash(rec.equipmentCode)+' (tidak cocok dengan unit di master)'),
+   'HM: '+(hm==null?'-':fnum(hm,hm%1?1:0)),
+   'Teknisi: '+dash(f.assignedto),
+   'Deskripsi: '+dash(desc),
+   'Mulai aktual: '+dash(f.actualorderstart),
+   'Selesai aktual: '+(fin?cl(fin):'- (belum selesai)'),
+   'Diagnosa: '+dash(f.diagnosa),
+   'Task:'+(tasks.length?'\n'+tasks.map(function(t){return '- '+t}).join('\n'):' -'),
+   'Material:'+(mats.length?'\n'+mats.map(function(t){return '- '+t}).join('\n'):' -'),
+   'Dikenali sebagai: '+kind,
+   'Sumber impor: '+dash(rec.sourceFilename)];
+  return R(L.join('\n'),{pre:true,action:unit?{label:'Buka Analisa WO '+unit.c,fn:function(){return ACT.wo({code:unit.c})}}:null});
 };
 function rangeNoteAll(){var r=woRange();return r?'Rentang data WO: '+r+'.':''}
 H.repair_hist=function(c){
@@ -736,7 +739,7 @@ function botMsg(r){
     h='Maaf, saya belum paham pertanyaan itu. Coba tulis dengan kata kunci yang lebih jelas, misalnya kode unit (A71), jenis unit (traktor), atau bulan.<div class="ask-chips" id="askEx2"></div>';
     d.innerHTML=h;body.appendChild(d);fillChips(d.querySelector('#askEx2'));scrollEnd();return;
   }
-  h='<div>'+esc(r.text)+'</div>';
+  h='<div'+(r.pre?' style="white-space:pre-line"':'')+'>'+esc(r.text)+'</div>';
   var items=r.items||[],LIM=r.showAll?items0(r):5;
   if(items.length){
     h+='<div class="ask-items">'+items.slice(0,LIM).map(itemHtml).join('')+'</div>';
