@@ -1418,7 +1418,23 @@ function getUpcomingRows(){
  DATA.forEach(r=>getModeRows(r).forEach(x=>{
   rows.push({r,...x,kind:r.t==='T'?'Traktor':r.t==='B'?'Baterai':r.t==='W'?'Wheel Loader':'Diesel',priority:(x.rv.getTime()<Date.now()?'critical':x.rv.getTime()<=Date.now()+7*864e5?'high':'normal')});
  }));
- return rows.sort((a,b)=>a.rv-b.rv||a.r.c.localeCompare(b.r.c,undefined,{numeric:true}));
+ rows.sort((a,b)=>a.rv-b.rv||a.r.c.localeCompare(b.r.c,undefined,{numeric:true}));
+ // Cocokkan dengan WO aktual: jadwal yang sudah diservis (atau WO-nya sedang berjalan) tidak lagi dihitung "terlambat/perlu perhatian".
+ try{
+  if(window.mbkWoStoreReady&&typeof pmServices==='function'){
+   const svc=pmServices();
+   if(svc&&svc.total){
+    const gap=pmGapCompute(rows,svc),m=new Map();
+    gap.rows.forEach(g=>{if(g.status==='ok'||g.status==='early'||g.status==='late'||g.status==='open')m.set(g.unit.c+'|'+g.rv,g)});
+    rows.forEach(x=>{const g=m.get(x.r.c+'|'+Date.UTC(x.rv.getUTCFullYear(),x.rv.getUTCMonth(),x.rv.getUTCDate()));if(g){x.fulfil={status:g.status,delta:g.delta,woId:g.svc&&g.svc.woId||''};x.priority='normal'}});
+   }
+  }
+ }catch(e){console.warn('Pencocokan jadwal dengan WO:',e)}
+ return rows;
+}
+function fulfilText(f){
+ const d=f.delta,n=Math.abs(d||0),rel=d<0?n+' hari lebih awal':d>0?'terlambat '+n+' hari':'sesuai jadwal';
+ return f.status==='open'?'Sedang berjalan'+(d?' · dibuka '+(d<0?n+' hari lebih awal':n+' hari setelah jadwal'):''):f.status==='ok'?'Sudah diservis, sesuai jadwal':'Sudah diservis '+rel;
 }
 function renderUpcomingTable(){
  const card=$('upcomingServicesCard'),empty=$('emptyState'),query=$('q').value.trim(),date=$('serviceDate').value,cat=getActiveCategory();
@@ -1444,9 +1460,9 @@ function renderUpcomingTable(){
   const icon=x.kind==='Traktor'?'fa-tractor':x.kind==='Baterai'?'fa-car-battery':'fa-truck';
   const p=x.priority==='critical'?'Critical':x.priority==='high'?'High':'Normal';
   const diff=Math.round((Date.UTC(x.rv.getUTCFullYear(),x.rv.getUTCMonth(),x.rv.getUTCDate())-todayUtc)/864e5);
-  const sisa=diff>0?'Sisa: '+diff+' hari':diff===0?'Jadwal hari ini':'Terlambat '+Math.abs(diff)+' hari';
+  const fl=x.fulfil,sisa=fl?fulfilText(fl):diff>0?'Sisa: '+diff+' hari':diff===0?'Jadwal hari ini':'Terlambat '+Math.abs(diff)+' hari';
   const cat=x.kind==='Baterai'?'Electric':x.kind,sub=x.kind==='Diesel'?'Forklift Diesel':cat;
-  h+='<tr><td><span class="sch-date">'+dateId(x.rv)+'</span><span class="sch-sisa'+(diff<0?' late':'')+'">'+sisa+'</span></td><td><div class="unit-cell"><span class="unit-icon"><i class="fa-solid '+icon+'"></i></span><span><span class="unit-code">'+escapeHtml(x.r.c)+'</span><span class="unit-kind">'+sub+'</span></span></div></td><td>'+escapeHtml(x.r.d||'-')+'</td><td>'+cat+'</td><td><span class="t'+x.j+'">PM '+x.j+' HM</span><span class="sch-target">Target '+x.targetHM.toLocaleString('id-ID')+' HM</span></td><td><span class="priority '+x.priority+'">'+p+'</span></td><td><div class="action-buttons"><button type="button" data-unit="'+escapeHtml(x.r.c)+'" class="detail-btn"><i class="fa-solid fa-file-lines"></i> Detail</button><button type="button" data-unit="'+escapeHtml(x.r.c)+'" class="history-btn"><i class="fa-solid fa-clock-rotate-left"></i> History</button></div></td></tr>';
+  h+='<tr><td><span class="sch-date">'+dateId(x.rv)+'</span><span class="sch-sisa'+(fl?(fl.status==='open'?' open':' done'):diff<0?' late':'')+'"'+(fl&&fl.woId?' title="WO '+escapeHtml(fl.woId)+'"':'')+'>'+sisa+'</span></td><td><div class="unit-cell"><span class="unit-icon"><i class="fa-solid '+icon+'"></i></span><span><span class="unit-code">'+escapeHtml(x.r.c)+'</span><span class="unit-kind">'+sub+'</span></span></div></td><td>'+escapeHtml(x.r.d||'-')+'</td><td>'+cat+'</td><td><span class="t'+x.j+'">PM '+x.j+' HM</span><span class="sch-target">Target '+x.targetHM.toLocaleString('id-ID')+' HM</span></td><td><span class="priority '+x.priority+'">'+(fl?(fl.status==='open'?'Berjalan':'Selesai'):p)+'</span></td><td><div class="action-buttons"><button type="button" data-unit="'+escapeHtml(x.r.c)+'" class="detail-btn"><i class="fa-solid fa-file-lines"></i> Detail</button><button type="button" data-unit="'+escapeHtml(x.r.c)+'" class="history-btn"><i class="fa-solid fa-clock-rotate-left"></i> History</button></div></td></tr>';
  });
  h+='</tbody></table>';$('overviewTable').innerHTML=h;
  $('upcomingPagination').innerHTML='<span>Menampilkan '+(first+1)+'–'+Math.min(first+shown.length,rows.length)+' dari '+rows.length.toLocaleString('id-ID')+' jadwal</span><div class="pagination-controls"><button type="button" id="pagePrev" '+(upcomingPage===1?'disabled':'')+' aria-label="Halaman sebelumnya"><i class="fa-solid fa-chevron-left"></i></button><span>Halaman '+upcomingPage+' / '+pages+'</span><button type="button" id="pageNext" '+(upcomingPage===pages?'disabled':'')+' aria-label="Halaman berikutnya"><i class="fa-solid fa-chevron-right"></i></button></div>';
@@ -3629,6 +3645,8 @@ body.dash-light .view-heading p.welcome-line{font-size:22px;font-weight:500;colo
 .sch-date{display:block;font-weight:800;color:#0b1220;font-size:15px}
 .sch-sisa{display:block;font-size:12px;color:#64748b}
 .sch-sisa.late{color:#dc2626;font-weight:700}
+.sch-sisa.done{color:#15803d;font-weight:600}
+.sch-sisa.open{color:#0e7490;font-weight:700}
 .sch-target{display:block;font-size:11px;color:#64748b;margin-top:4px}
 #appShell[data-active-view="schedule"] #overviewTable td span[class^="t"]{border-radius:999px;padding:4px 12px;font-size:12px}
 #appShell[data-active-view="schedule"] .priority.normal{background:#dcfce7;color:#15803d;border:1px solid #86efac}
