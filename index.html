@@ -814,6 +814,7 @@ body { max-width: 1600px; background: radial-gradient(ellipse at 20% 0%, #172235
         <div class="nav-group is-collapsed" data-nav-group="monitoring">
           <button type="button" class="nav-group-toggle" aria-expanded="false"><i class="fa-solid fa-chart-line"></i><span class="nav-text">Monitoring &amp; Analisis</span><i class="fa-solid fa-chevron-down group-chevron"></i></button>
           <div class="nav-group-items">
+            <button type="button" data-view-target="hmMonitor" title="Monitoring HM Unit"><i class="fa-solid fa-gauge-high"></i><span class="nav-text">Monitoring HM</span></button>
             <button type="button" data-view-target="rateAnalysis" title="Analisa Laju Kerja Unit"><i class="fa-solid fa-chart-line"></i><span class="nav-text">Analisis Laju Unit</span></button>
             <button type="button" data-view-target="woAnalysis" title="Analisis Work Order"><i class="fa-solid fa-chart-pie"></i><span class="nav-text">Analisis WO</span></button>
           </div>
@@ -1280,7 +1281,7 @@ function showApp(user,role){
  $('logoutBtn').title=$('userBadge').textContent;
  window.mbkWelcome='Selamat datang, '+_roleLabel;if(activeView==='dashboard'){const _s=$('activeViewSubtitle');_s.textContent=window.mbkWelcome;_s.classList.add('welcome-line')}
  banner(); render();
- document.body.classList.add('app-open');document.body.classList.toggle('dash-light',['dashboard','units','batteries','schedule','rateAnalysis','breakdown','woImport','woAnalysis','users'].includes(activeView));
+ document.body.classList.add('app-open');document.body.classList.toggle('dash-light',['dashboard','units','batteries','schedule','rateAnalysis','breakdown','woImport','woAnalysis','users','hmMonitor'].includes(activeView));
  if(activeView==='dashboard'){renderDashboardNotifications();renderUnitDonut(true);}
 }
 function friendlyAuthError(e){const c=e&&e.code||'';return ({'auth/invalid-credential':'Email atau password salah.','auth/user-not-found':'Akun tidak ditemukan.','auth/wrong-password':'Email atau password salah.','auth/too-many-requests':'Terlalu banyak percobaan. Coba lagi nanti.','auth/invalid-email':'Format email tidak valid.','auth/network-request-failed':'Jaringan bermasalah. Periksa koneksi internet.'})[c]||('Gagal: '+(e&&e.message||'kesalahan tidak diketahui'));}
@@ -2113,6 +2114,7 @@ $('rateExportBtn').addEventListener('click',exportRateAnalysis);
 const VIEW_META={
  dashboard:['Dashboard','Ringkasan kondisi PM dan notifikasi penting.'],
  schedule:['Jadwal PM','Cari jadwal, filter kategori, dan buka detail unit.'],
+ hmMonitor:['Monitoring HM Unit','Pantau sisa HM menuju servis PM tiap unit dan perkiraan kapan jatuh tempo.'],
  rateAnalysis:['Analisa Laju Kerja Unit','Perbarui dan bandingkan rata-rata HM operasional setiap bulan.'],
  breakdown:['Pencatatan Breakdown','Formulir dan daftar catatan breakdown saja.'],
  woImport:['Impor Data Work Order','Unggah report WO selesai, periksa pratinjau, dan simpan hasil impor.'],
@@ -2127,7 +2129,7 @@ let activeView='dashboard';
 function setActiveView(view){
  if(!VIEW_META[view])view='dashboard';activeView=view;
  $('appShell').dataset.activeView=view;
- document.body.classList.toggle('dash-light',['dashboard','units','batteries','schedule','rateAnalysis','breakdown','woImport','woAnalysis','users'].includes(view));
+ document.body.classList.toggle('dash-light',['dashboard','units','batteries','schedule','rateAnalysis','breakdown','woImport','woAnalysis','users','hmMonitor'].includes(view));
  document.querySelectorAll('#mainNavigation .nav-group').forEach(g=>{if(g.querySelector('[data-view-target="'+view+'"]')){g.classList.remove('is-collapsed');const t=g.querySelector('.nav-group-toggle');if(t)t.setAttribute('aria-expanded','true')}});
  document.querySelectorAll('#mainNavigation [data-view-target]').forEach(b=>{const active=b.dataset.viewTarget===view;b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false')});
  $('activeViewTitle').textContent=VIEW_META[view][0];const _sub=$('activeViewSubtitle'),_wel=view==='dashboard'&&window.mbkWelcome;_sub.textContent=_wel||VIEW_META[view][1];_sub.classList.toggle('welcome-line',!!_wel);
@@ -2141,6 +2143,7 @@ function setActiveView(view){
  });
  if(view==='schedule'){render();}
  if(view==='rateAnalysis'){if(window.mbkEnsureWoCloudSync)window.mbkEnsureWoCloudSync();renderRateAnalysis();}
+ if(view==='hmMonitor'){if(window.mbkEnsureWoCloudSync)window.mbkEnsureWoCloudSync();if(window.mbkHmRender)window.mbkHmRender();}
  if(view==='woImport'||view==='woAnalysis'){
   if(window.mbkEnsureWoCloudSync)window.mbkEnsureWoCloudSync();
   if(typeof window.mbkRenderWoSaved==='function')window.mbkRenderWoSaved();
@@ -3015,6 +3018,7 @@ function setCloudRecords(cloudRows,meta){
  MEM={records:next,audit:MEM.audit};bumpStore();
  renderSaved();updateLegacyNotice();
  if(typeof activeView!=='undefined'&&activeView==='rateAnalysis'&&window.mbkRefreshRateAnalysis)window.mbkRefreshRateAnalysis();
+ if(typeof activeView!=='undefined'&&activeView==='hmMonitor'&&window.mbkHmRender)window.mbkHmRender();
  if(window.mbkRefreshDashboardPm)window.mbkRefreshDashboardPm();
 }
 window.mbkSetWoCloudRecords=setCloudRecords;
@@ -4747,6 +4751,7 @@ body.snap-admin #appShell[data-active-view="dashboard"] .snap-panel:not([hidden]
  $('vcForm').addEventListener('submit',function(e){e.preventDefault();stop();run($('vcText').value)});
 })();
 </script>
+<script src="hm-monitor.js?v=2"></script>
 <script src="ask-master.js?v=9"></script>
 </body>
 </html>
