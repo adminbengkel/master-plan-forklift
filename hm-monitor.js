@@ -111,42 +111,87 @@ function compute(){
   cache=rows;cacheKey=key;return rows;
 }
 
-/* ---------- HM lapangan dari form QR (koleksi hm_reports) ---------- */
-function loadField(force){
+/* ---------- HM lapangan dari form QR (koleksi hm_reports) ----------
+   Hemat kuota baca: hanya jendela 120 hari terakhir; data disimpan di cache browser dan
+   kunjungan berikutnya hanya mengambil laporan BARU. Pembacaan penuh ulang sekali sehari / lewat "muat ulang penuh". */
+var WIN_DAYS=120,CKEY='mbkHmFieldCache1',raw=[];
+function cacheRead(){try{var c=JSON.parse(localStorage.getItem(CKEY)||'null');if(c&&c.v===1&&Array.isArray(c.docs))return c}catch(e){}return null}
+function cacheWrite(full){try{var o=cacheRead()||{};localStorage.setItem(CKEY,JSON.stringify({v:1,uid:window.currentUser&&window.currentUser.uid,fullAt:full?Date.now():(o.fullAt||Date.now()),docs:raw}))}catch(e){}}
+function rebuildField(){
+  var norm=function(s){return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'')};
+  var known={},nk={};DATA.forEach(function(u){known[u.c.toUpperCase()]=u.c;nk[norm(u.c)]=u.c});
+  var nkeys=Object.keys(nk),cmemo={};
+  // cocokkan kode dari QR dengan kode master: persis, tanpa tanda baca, atau kode master lebih panjang/pendek (hanya bila satu unit yang cocok)
+  var match=function(r){
+    var code=String(r||'').trim().toUpperCase();if(known[code])return known[code];
+    var n=norm(code);if(!n)return null;if(cmemo[n]!==undefined)return cmemo[n];
+    var x=nk[n]||null;
+    if(!x){var h=nkeys.filter(function(k){return k.length>n.length?(k.slice(-n.length)===n&&!/\d/.test(k.charAt(k.length-n.length-1)||'')):(n.slice(-k.length)===k&&!/\d/.test(n.charAt(n.length-k.length-1)||''))});if(h.length===1)x=nk[h[0]]}
+    return cmemo[n]=x;
+  };
+  var out=[],unk={};
+  raw.forEach(function(d){
+    var c=match(d.unit),hm=Number(d.hm);
+    if(!c){unk[String(d.unit||'').toUpperCase()]=1;return}
+    if(!isFinite(hm))return;var dt=new Date(d.t);
+    out.push({id:d.id,unit:c,hm:hm,by:d.by||'',status:d.status||'new',t:d.t,ms:Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate()),orig:d.orig});
+  });
+  window.mbkFieldHm=out;fieldInfo.n=out.length;fieldInfo.unk=Object.keys(unk).length;fieldInfo.unkList=Object.keys(unk).slice(0,5);cache=null;
+}
+function mapDoc(d){var x=d.data(),dt=x.createdAt&&x.createdAt.toDate?x.createdAt.toDate():null;if(!dt)return null;return{id:d.id,unit:String(x.unit||''),hm:Number(x.hm),by:String(x.by||''),status:x.status||'new',t:dt.getTime(),orig:x.hmOriginal==null?undefined:Number(x.hmOriginal)}}
+function fetchPages(q,acc){
+  return q.limit(1000).get().then(function(sn){
+    sn.docs.forEach(function(d){var r=mapDoc(d);if(r)acc.push(r)});
+    if(sn.docs.length<1000)return acc;
+    return fetchPages(q.startAfter(sn.docs[sn.docs.length-1]),acc);
+  });
+}
+function loadField(force,full){
   if(fieldInfo.loading)return;
   if(!force&&fieldInfo.at&&Date.now()-fieldInfo.at<60000)return;
   if(!window.db||!window.currentUser)return;
   fieldInfo.loading=true;
-  window.db.collection('hm_reports').orderBy('createdAt','desc').limit(3000).get().then(function(sn){
-    var norm=function(s){return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'')};
-    var known={},nk={};DATA.forEach(function(u){known[u.c.toUpperCase()]=u.c;nk[norm(u.c)]=u.c});
-    var nkeys=Object.keys(nk);
-    // cocokkan kode dari QR dengan kode master: persis, tanpa tanda baca, atau kode master lebih panjang/pendek (hanya bila satu unit yang cocok)
-    var cmemo={};
-    var match=function(raw){
-      var code=String(raw||'').trim().toUpperCase();if(known[code])return known[code];
-      var n=norm(code);if(!n)return null;if(cmemo[n]!==undefined)return cmemo[n];
-      var r=nk[n]||null;
-      if(!r){var h=nkeys.filter(function(k){return k.length>n.length?(k.slice(-n.length)===n&&!/\d/.test(k.charAt(k.length-n.length-1)||'')):(n.slice(-k.length)===k&&!/\d/.test(n.charAt(n.length-k.length-1)||''))});if(h.length===1)r=nk[h[0]]}
-      return cmemo[n]=r;
-    };
-    var out=[],unk={};
-    sn.docs.forEach(function(d){
-      var x=d.data(),code=String(x.unit||'').trim().toUpperCase(),c=match(code),hm=Number(x.hm);
-      var dt=x.createdAt&&x.createdAt.toDate?x.createdAt.toDate():null;
-      if(!c){unk[code]=1;return}
-      if(!dt||!isFinite(hm))return;
-      out.push({id:d.id,unit:c,hm:hm,by:String(x.by||''),status:x.status||'new',t:dt.getTime(),ms:Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate())});
+  var now=Date.now(),cutoff=now-WIN_DAYS*864e5,c=cacheRead(),TS=firebase.firestore.Timestamp;
+  var useCache=c&&c.uid===window.currentUser.uid&&!full&&now-(c.fullAt||0)<864e5;
+  var base=window.db.collection('hm_reports').orderBy('createdAt','asc'),p;
+  if(useCache){
+    raw=c.docs.slice();var maxT=0;raw.forEach(function(r){if(r.t>maxT)maxT=r.t});
+    p=fetchPages(base.where('createdAt','>=',TS.fromMillis(Math.max(maxT,cutoff))),[]).then(function(add){
+      var by={};raw.forEach(function(r){by[r.id]=r});add.forEach(function(r){by[r.id]=r});
+      raw=Object.keys(by).map(function(k){return by[k]}).filter(function(r){return r.t>=cutoff});cacheWrite(false);
     });
-    window.mbkFieldHm=out;fieldInfo.n=out.length;fieldInfo.unk=Object.keys(unk).length;fieldInfo.unkList=Object.keys(unk).slice(0,5);fieldInfo.err='';fieldInfo.at=Date.now();
-  }).catch(function(e){fieldInfo.err=(e&&e.code==='permission-denied')?'Tidak ada izin membaca hm_reports (periksa aturan Firestore).':String((e&&e.message)||e);fieldInfo.at=Date.now()})
-  .then(function(){fieldInfo.loading=false;cache=null;if($('hmMonitorPage'))paint()});
+  }else{
+    p=fetchPages(base.where('createdAt','>=',TS.fromMillis(cutoff)),[]).then(function(all){raw=all;cacheWrite(true)});
+  }
+  p.then(function(){rebuildField();fieldInfo.err='';fieldInfo.at=Date.now()})
+  .catch(function(e){fieldInfo.err=(e&&e.code==='permission-denied')?'Tidak ada izin membaca hm_reports (periksa aturan Firestore).':String((e&&e.message)||e);fieldInfo.at=Date.now()})
+  .then(function(){fieldInfo.loading=false;if($('hmMonitorPage'))paint()});
 }
+function fail(e){alert('Gagal menyimpan: '+((e&&e.code==='permission-denied')?'tidak punya izin untuk tindakan ini.':(e&&e.message)||e))}
+function isAdminRole(){return window.currentRole==='admin'}
 function decide(id,status){
   if(!window.db)return;
   window.db.collection('hm_reports').doc(id).update({status:status}).then(function(){
-    (window.mbkFieldHm||[]).forEach(function(f){if(f.id===id)f.status=status});cache=null;paint();
-  }).catch(function(e){alert('Gagal menyimpan keputusan: '+((e&&e.code==='permission-denied')?'hanya admin yang boleh.':(e&&e.message)||e))});
+    raw.forEach(function(r){if(r.id===id)r.status=status});cacheWrite(false);rebuildField();paint();
+  }).catch(fail);
+}
+function editHm(id){
+  var r=raw.filter(function(x){return x.id===id})[0];if(!r)return;
+  var v=prompt('HM baru untuk '+r.unit+' (sebelumnya '+r.hm+'):',r.hm);if(v===null)return;
+  var n=Number(String(v).trim().replace(/\s/g,'').replace(',','.'));
+  if(!isFinite(n)||n<=0||n>200000){alert('Angka HM tidak valid.');return}
+  var upd={hm:Math.round(n*10)/10,editedAt:firebase.firestore.FieldValue.serverTimestamp()};
+  if(r.orig==null)upd.hmOriginal=r.hm;
+  window.db.collection('hm_reports').doc(id).update(upd).then(function(){
+    if(r.orig==null)r.orig=r.hm;r.hm=upd.hm;cacheWrite(false);rebuildField();paint();
+  }).catch(fail);
+}
+function delHm(id){
+  var r=raw.filter(function(x){return x.id===id})[0];if(!r)return;
+  if(!confirm('Hapus laporan '+r.unit+' · '+r.hm+' HM ini secara permanen?'))return;
+  window.db.collection('hm_reports').doc(id).delete().then(function(){
+    raw=raw.filter(function(x){return x.id!==id});cacheWrite(false);rebuildField();paint();
+  }).catch(fail);
 }
 
 /* ---------- Tampilan ---------- */
@@ -246,7 +291,7 @@ function paintField(){
     var last=0;(window.mbkFieldHm||[]).forEach(function(f){if(f.t>last)last=f.t});
     h+=nf(fieldInfo.n)+' laporan'+(last?', terakhir '+fd(Date.UTC(new Date(last).getFullYear(),new Date(last).getMonth(),new Date(last).getDate())):'');
     if(fieldInfo.unk)h+=' · <span class="bad">'+fieldInfo.unk+' kode unit tidak dikenal (diabaikan): '+esc((fieldInfo.unkList||[]).join(', '))+'</span>';
-    h+=' · <a href="#" id="hmReload">muat ulang</a>';
+    h+=' · <a href="#" id="hmReload">muat ulang</a> · <a href="#" id="hmReloadFull">muat ulang penuh</a>';
     if(flags.length){
       h+='<div style="margin-top:8px"><b class="bad">'+flags.length+' laporan perlu dicek</b> (tidak dipakai dalam perhitungan sampai diterima):';
       flags.slice(0,30).forEach(function(x){var f=x.f;h+='<div class="hm-fl"><span><b>'+esc(f.unit)+'</b> · '+nf(f.hm,f.hm%1?1:0)+' HM · '+fd(f.ms)+(f.by?' · '+esc(f.by):'')+'<br><small>'+esc(x.why)+'</small></span><button class="y" data-id="'+esc(f.id)+'" data-a="verified">Terima</button><button class="n" data-id="'+esc(f.id)+'" data-a="rejected">Tolak</button></div>'});
@@ -254,8 +299,30 @@ function paintField(){
       h+='</div>';
     }
   }
+  // riwayat laporan (edit / hapus)
+  if(!fieldInfo.err&&(window.mbkFieldHm||[]).length){
+    var hq=(st.hq||'').trim().toLowerCase(),fl={};flags.forEach(function(x){fl[x.f.id]=x.why});
+    var all=(window.mbkFieldHm||[]).filter(function(f){return!hq||f.unit.toLowerCase().indexOf(hq)>=0}).sort(function(a,b){return b.t-a.t}).slice(0,hq?60:20);
+    var adm=isAdminRole(),mgr=adm||['supervisor','head_bengkel','kepala_bengkel'].indexOf(window.currentRole)>=0;
+    h+='<details class="hm-hist"'+(st.hopen?' open':'')+' style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:#2563eb">Riwayat laporan'+(hq?'':' (20 terbaru)')+'</summary>'+
+      '<div style="margin:8px 0"><input type="search" id="hmHq" placeholder="Cari kode unit..." value="'+esc(st.hq||'')+'" style="height:34px;border:1px solid #cbd5e1;border-radius:8px;padding:0 10px;color:#0f172a;background:#fff;font-size:13px"></div>';
+    if(!all.length)h+='<div class="hm-fl"><span>Tidak ada laporan.</span></div>';
+    all.forEach(function(f){
+      var tag=f.status==='rejected'?' · <b class="bad">ditolak</b>':f.status==='verified'?' · diterima':fl[f.id]?' · <b class="bad">perlu dicek</b>':'';
+      var d=new Date(f.t),tm=fd(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()))+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+      h+='<div class="hm-fl"><span><b>'+esc(f.unit)+'</b> · '+nf(f.hm,f.hm%1?1:0)+' HM'+(f.orig!=null?' <small>(dikoreksi dari '+nf(f.orig,f.orig%1?1:0)+')</small>':'')+' · '+tm+(f.by?' · '+esc(f.by):'')+tag+'</span>'+
+        (mgr?(f.status==='rejected'?'<button class="y" data-id="'+esc(f.id)+'" data-a="verified">Terima</button>':'<button class="n" data-id="'+esc(f.id)+'" data-a="rejected">Tolak</button>'):'')+
+        (adm?'<button data-ed="'+esc(f.id)+'">Edit HM</button><button class="n" data-del="'+esc(f.id)+'">Hapus</button>':'')+'</div>';
+    });
+    h+='</details>';
+  }
   el.className='hm-fld';el.innerHTML=h;
   var r=$('hmReload');if(r)r.onclick=function(e){e.preventDefault();loadField(true)};
+  var rf=$('hmReloadFull');if(rf)rf.onclick=function(e){e.preventDefault();loadField(true,true)};
+  var hd=el.querySelector('.hm-hist');if(hd)hd.addEventListener('toggle',function(){st.hopen=hd.open});
+  var hqi=$('hmHq');if(hqi)hqi.oninput=function(){st.hq=this.value;st.hopen=true;var pos=this.selectionStart;paintField();var n=$('hmHq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
+  el.querySelectorAll('button[data-ed]').forEach(function(b){b.onclick=function(){editHm(b.dataset.ed)}});
+  el.querySelectorAll('button[data-del]').forEach(function(b){b.onclick=function(){delHm(b.dataset.del)}});
   el.querySelectorAll('button[data-id]').forEach(function(b){b.onclick=function(){decide(b.dataset.id,b.dataset.a)}});
 }
 window.mbkHmRender=function(){build();loadField(false);paint()};
