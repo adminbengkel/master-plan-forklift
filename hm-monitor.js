@@ -7,7 +7,7 @@
 (function(){
 'use strict';
 var DAY=864e5,SETKEY='mbkHmSettings';
-var DEF={tol:50,warnHm:30,warnDay:10,stale:7};
+var DEF={tol:50,warnHm:30,warnDay:10,stale:7,missDay:7,missAll:0};
 var MAXRATE=24,flags=[],fieldInfo={n:0,unk:0,err:'',at:0,loading:false};
 var st={cat:'',status:'act',q:''},cache=null,cacheKey='';
 function $(id){return document.getElementById(id)}
@@ -238,13 +238,14 @@ function build(){
    '<div class="hm-f sm"><label for="hmWarnHm">Waspada (HM)</label><input type="number" id="hmWarnHm" min="0" step="5"></div>'+
    '<div class="hm-f sm"><label for="hmWarnDay">Waspada (hari)</label><input type="number" id="hmWarnDay" min="0" step="1"></div>'+
    '<div class="hm-f sm"><label for="hmStale">HM basi (hari)</label><input type="number" id="hmStale" min="1" step="1"></div>'+
+   '<div class="hm-f sm"><label for="hmMissDay">Belum lapor (hari)</label><input type="number" id="hmMissDay" min="1" step="1"></div>'+
    '</div></details>'+
   '</div><div id="hmField"></div><div class="hm-chips" id="hmChips"></div><div class="hm-wrap" id="hmTable"></div><p class="note" id="hmNote"></p>';
   main.appendChild(sec);
   $('hmCat').onchange=function(){st.cat=this.value;paint()};
   $('hmStatus').onchange=function(){st.status=this.value;paint()};
   $('hmQ').oninput=function(){st.q=this.value;paint()};
-  [['hmTol','tol'],['hmWarnHm','warnHm'],['hmWarnDay','warnDay'],['hmStale','stale']].forEach(function(p){var el=$(p[0]);el.value=SET[p[1]];el.onchange=function(){var v=Number(this.value);if(isFinite(v)&&v>=0){SET[p[1]]=v;saveSet(SET)}else this.value=SET[p[1]];paint()}});
+  [['hmTol','tol'],['hmWarnHm','warnHm'],['hmWarnDay','warnDay'],['hmStale','stale'],['hmMissDay','missDay']].forEach(function(p){var el=$(p[0]);el.value=SET[p[1]];el.onchange=function(){var v=Number(this.value);if(isFinite(v)&&v>=0){SET[p[1]]=v;saveSet(SET)}else this.value=SET[p[1]];paint()}});
   var dl=$('hmUnits');dl.innerHTML=DATA.map(function(u){return'<option value="'+esc(u.c)+'">'}).join('');
 }
 function paint(){
@@ -299,6 +300,22 @@ function paintField(){
       h+='</div>';
     }
   }
+  // unit belum lapor (untuk pengingat lewat WA)
+  if(!fieldInfo.err&&fieldInfo.at){
+    var lastBy={};(window.mbkFieldHm||[]).forEach(function(f){if(f.status==='rejected')return;var o=lastBy[f.unit];if(!o||f.t>o.t)lastBy[f.unit]=f});
+    var nowT=Date.now(),lim=SET.missDay*864e5,all2=!!SET.missAll;
+    var miss=DATA.filter(function(u){var l=lastBy[u.c];return all2?(!l||nowT-l.t>lim):(l&&nowT-l.t>lim)}).map(function(u){var l=lastBy[u.c];return{u:u,l:l,days:l?Math.floor((nowT-l.t)/864e5):null}});
+    var rep=DATA.filter(function(u){return lastBy[u.c]}).length;
+    miss.sort(function(a,b){return(b.days==null?1e9:b.days)-(a.days==null?1e9:a.days)||a.u.c.localeCompare(b.u.c,'id',{numeric:true})});
+    window.__hmMiss=miss;
+    h+='<details class="hm-miss"'+(st.mopen?' open':'')+' style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:#2563eb">Unit belum lapor &gt; '+SET.missDay+' hari ('+nf(miss.length)+(all2?' dari '+nf(DATA.length)+' unit':' dari '+nf(rep)+' unit yang pernah lapor')+')</summary>'+
+      '<div style="margin:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><select id="hmMissScope" style="height:34px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px;color:#0f172a;background:#fff;font-size:13px"><option value="0"'+(all2?'':' selected')+'>Hanya unit yang pernah lapor</option><option value="1"'+(all2?' selected':'')+'>Semua unit (termasuk belum pernah lapor)</option></select>'+
+      '<button type="button" id="hmMissCopy" style="border:1px solid #86efac;background:#dcfce7;color:#15803d;border-radius:8px;padding:8px 12px;font:700 12px/1 inherit;cursor:pointer">Salin teks untuk WA</button><span id="hmMissMsg" style="color:#15803d;font-weight:700"></span></div>';
+    if(!miss.length)h+='<div class="hm-fl"><span>Semua unit '+(all2?'':'yang pernah lapor ')+'sudah melapor dalam '+SET.missDay+' hari terakhir.</span></div>';
+    miss.slice(0,200).forEach(function(x){h+='<div class="hm-fl"><span><b>'+esc(x.u.c)+'</b> · '+esc(x.u.d||'-')+' <small>'+(x.l?'terakhir '+x.days+' hari lalu ('+nf(x.l.hm,x.l.hm%1?1:0)+' HM'+(x.l.by?', '+esc(x.l.by):'')+')':'belum pernah lapor')+'</small></span></div>'});
+    if(miss.length>200)h+='<div class="hm-fl"><span>…dan '+(miss.length-200)+' lainnya (tersalin semua di teks WA)</span></div>';
+    h+='</details>';
+  }
   // riwayat laporan (edit / hapus)
   if(!fieldInfo.err&&(window.mbkFieldHm||[]).length){
     var hq=(st.hq||'').trim().toLowerCase(),fl={};flags.forEach(function(x){fl[x.f.id]=x.why});
@@ -319,6 +336,16 @@ function paintField(){
   el.className='hm-fld';el.innerHTML=h;
   var r=$('hmReload');if(r)r.onclick=function(e){e.preventDefault();loadField(true)};
   var rf=$('hmReloadFull');if(rf)rf.onclick=function(e){e.preventDefault();loadField(true,true)};
+  var md=el.querySelector('.hm-miss');if(md)md.addEventListener('toggle',function(){st.mopen=md.open});
+  var ms=$('hmMissScope');if(ms)ms.onchange=function(){SET.missAll=Number(this.value)?1:0;saveSet(SET);st.mopen=true;paintField()};
+  var mc=$('hmMissCopy');if(mc)mc.onclick=function(){
+    var list=window.__hmMiss||[],by={};list.forEach(function(x){var k=x.u.d||'Lainnya';(by[k]=by[k]||[]).push(x.u.c)});
+    var t='Pengingat update HM mingguan.\nUnit berikut belum lapor HM lebih dari '+SET.missDay+' hari:\n';
+    Object.keys(by).forEach(function(k){t+='\n'+k+': '+by[k].join(', ')});
+    t+='\n\nMohon scan QR di unit dan isi HM hari ini. Terima kasih.';
+    var done=function(){var s=$('hmMissMsg');if(s){s.textContent='Tersalin';setTimeout(function(){s.textContent=''},2000)}};
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,function(){prompt('Salin teks ini:',t)});else prompt('Salin teks ini:',t);
+  };
   var hd=el.querySelector('.hm-hist');if(hd)hd.addEventListener('toggle',function(){st.hopen=hd.open});
   var hqi=$('hmHq');if(hqi)hqi.oninput=function(){st.hq=this.value;st.hopen=true;var pos=this.selectionStart;paintField();var n=$('hmHq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
   el.querySelectorAll('button[data-ed]').forEach(function(b){b.onclick=function(){editHm(b.dataset.ed)}});
