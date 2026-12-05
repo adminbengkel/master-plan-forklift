@@ -118,16 +118,27 @@ function loadField(force){
   if(!window.db||!window.currentUser)return;
   fieldInfo.loading=true;
   window.db.collection('hm_reports').orderBy('createdAt','desc').limit(3000).get().then(function(sn){
-    var known={};DATA.forEach(function(u){known[u.c.toUpperCase()]=u.c});
+    var norm=function(s){return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'')};
+    var known={},nk={};DATA.forEach(function(u){known[u.c.toUpperCase()]=u.c;nk[norm(u.c)]=u.c});
+    var nkeys=Object.keys(nk);
+    // cocokkan kode dari QR dengan kode master: persis, tanpa tanda baca, atau kode master lebih panjang/pendek (hanya bila satu unit yang cocok)
+    var cmemo={};
+    var match=function(raw){
+      var code=String(raw||'').trim().toUpperCase();if(known[code])return known[code];
+      var n=norm(code);if(!n)return null;if(cmemo[n]!==undefined)return cmemo[n];
+      var r=nk[n]||null;
+      if(!r){var h=nkeys.filter(function(k){return k.length>n.length?(k.slice(-n.length)===n&&!/\d/.test(k.charAt(k.length-n.length-1)||'')):(n.slice(-k.length)===k&&!/\d/.test(n.charAt(n.length-k.length-1)||''))});if(h.length===1)r=nk[h[0]]}
+      return cmemo[n]=r;
+    };
     var out=[],unk={};
     sn.docs.forEach(function(d){
-      var x=d.data(),code=String(x.unit||'').trim().toUpperCase(),c=known[code],hm=Number(x.hm);
+      var x=d.data(),code=String(x.unit||'').trim().toUpperCase(),c=match(code),hm=Number(x.hm);
       var dt=x.createdAt&&x.createdAt.toDate?x.createdAt.toDate():null;
       if(!c){unk[code]=1;return}
       if(!dt||!isFinite(hm))return;
       out.push({id:d.id,unit:c,hm:hm,by:String(x.by||''),status:x.status||'new',t:dt.getTime(),ms:Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate())});
     });
-    window.mbkFieldHm=out;fieldInfo.n=out.length;fieldInfo.unk=Object.keys(unk).length;fieldInfo.err='';fieldInfo.at=Date.now();
+    window.mbkFieldHm=out;fieldInfo.n=out.length;fieldInfo.unk=Object.keys(unk).length;fieldInfo.unkList=Object.keys(unk).slice(0,5);fieldInfo.err='';fieldInfo.at=Date.now();
   }).catch(function(e){fieldInfo.err=(e&&e.code==='permission-denied')?'Tidak ada izin membaca hm_reports (periksa aturan Firestore).':String((e&&e.message)||e);fieldInfo.at=Date.now()})
   .then(function(){fieldInfo.loading=false;cache=null;if($('hmMonitorPage'))paint()});
 }
@@ -234,7 +245,7 @@ function paintField(){
   else{
     var last=0;(window.mbkFieldHm||[]).forEach(function(f){if(f.t>last)last=f.t});
     h+=nf(fieldInfo.n)+' laporan'+(last?', terakhir '+fd(Date.UTC(new Date(last).getFullYear(),new Date(last).getMonth(),new Date(last).getDate())):'');
-    if(fieldInfo.unk)h+=' · <span class="bad">'+fieldInfo.unk+' kode unit tidak dikenal (diabaikan)</span>';
+    if(fieldInfo.unk)h+=' · <span class="bad">'+fieldInfo.unk+' kode unit tidak dikenal (diabaikan): '+esc((fieldInfo.unkList||[]).join(', '))+'</span>';
     h+=' · <a href="#" id="hmReload">muat ulang</a>';
     if(flags.length){
       h+='<div style="margin-top:8px"><b class="bad">'+flags.length+' laporan perlu dicek</b> (tidak dipakai dalam perhitungan sampai diterima):';
